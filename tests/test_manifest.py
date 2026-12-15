@@ -1,0 +1,183 @@
+"""Static checks for integration metadata, constants and the secret guard."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import tomllib
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+from custom_components.teleqontrol import DOMAIN, const
+
+ROOT = Path(__file__).resolve().parent.parent
+INTEGRATION = ROOT / "custom_components" / "teleqontrol"
+SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+
+
+def _load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _load_check_secrets() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "check_secrets", ROOT / "scripts" / "check_secrets.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def manifest() -> dict[str, Any]:
+    data = _load_json(INTEGRATION / "manifest.json")
+    assert isinstance(data, dict)
+    return data
+
+
+# --- manifest.json -------------------------------------------------------------
+
+
+def test_manifest_required_fields(manifest: dict[str, Any]) -> None:
+    required = {
+        "domain",
+        "name",
+        "codeowners",
+        "config_flow",
+        "documentation",
+        "integration_type",
+        "iot_class",
+        "issue_tracker",
+        "requirements",
+        "version",
+    }
+    assert required <= manifest.keys()
+    assert manifest["domain"] == DOMAIN == "teleqontrol"
+    assert manifest["name"] == "TeleQontrol"
+    assert manifest["codeowners"] == ["@toeck98"]
+    assert manifest["integration_type"] == "device"
+    assert manifest["iot_class"] == "local_polling"
+    assert isinstance(manifest["config_flow"], bool)
+    assert any(r.startswith("adb-shell") for r in manifest["requirements"])
+
+
+def test_manifest_key_order(manifest: dict[str, Any]) -> None:
+    keys = list(manifest)
+    assert keys[:2] == ["domain", "name"]
+    assert keys[2:] == sorted(keys[2:])
+
+
+def test_manifest_version_is_semver(manifest: dict[str, Any]) -> None:
+    assert SEMVER.match(manifest["version"])
+
+
+def test_versions_in_sync(manifest: dict[str, Any]) -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    release_manifest = _load_json(ROOT / ".github" / ".release-please-manifest.json")
+    assert pyproject["project"]["version"] == manifest["version"]
+    assert release_manifest["."] == manifest["version"]
+
+
+def test_hacs_json_in_sync() -> None:
+    hacs = _load_json(ROOT / "hacs.json")
+    manifest = _load_json(INTEGRATION / "manifest.json")
+    assert hacs["name"] == manifest["name"]
+    assert hacs["zip_release"] is True
+    assert hacs["filename"] == "teleqontrol.zip"
+    assert hacs["render_readme"] is True
+    assert re.match(r"^\d{4}\.\d+\.\d+$", hacs["homeassistant"])
+
+
+# --- const.py ------------------------------------------------------------------
+
+
+def test_constants() -> None:
+    assert const.DOMAIN == "teleqontrol"
+    assert const.DEFAULT_PORT == 5555
+    assert 0 < const.WOL_PORT < 65536
+    assert const.WAKE_TIMEOUT_SECONDS > 0
+    assert 0 < const.DEFAULT_SCAN_INTERVAL <= const.STANDBY_SCAN_INTERVAL
+
+
+# --- strings / translations ----------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_translation_files_valid(name: str) -> None:
+    data = _load_json(INTEGRATION / name)
+    assert isinstance(data, dict)
+    assert data["title"] == "TeleQontrol"
+
+
+# --- scripts/check_secrets.py --------------------------------------------------
+
+
+def test_check_secrets_flags_private_ips() -> None:
+    cs = _load_check_secrets()
+    samples = [
+        ".".join(["192", "168", "1", "10"]),
+        ".".join(["10", "0", "0", "5"]),
+        ".".join(["172", "16", "4", "2"]),
+        ".".join(["172", "31", "255", "1"]),
+    ]
+    for ip in samples:
+        found = cs.scan_text(f"host = {ip}\n", "x")
+        assert [f.kind for f in found] == ["private LAN IP"], ip
+
+
+def test_check_secrets_allows_public_and_test_ips() -> None:
+    cs = _load_check_secrets()
+    allowed = [
+        ".".join(["192", "0", "2", "1"]),
+        ".".join(["198", "51", "100", "7"]),
+        ".".join(["203", "0", "113", "9"]),
+        ".".join(["172", "32", "0", "1"]),
+        ".".join(["8", "8", "8", "8"]),
+        "version 1.2.3.4",
+        "110.1.2.3",
+    ]
+    for text in allowed:
+        assert cs.scan_text(text, "x") == [], text
+
+
+def test_check_secrets_flags_private_key_and_mac() -> None:
+    cs = _load_check_secrets()
+    header = "-----BEGIN " + "RSA PRIVATE" + " KEY-----"
+    assert [f.kind for f in cs.scan_text(header, "x")] == ["private key"]
+    mac = ":".join(["12", "34", "56", "78", "9a", "bc"])
+    assert [f.kind for f in cs.scan_text(f"mac={mac}", "x")] == ["MAC address"]
+    assert cs.scan_text("mac=" + ":".join(["00"] * 6), "x") == []
+
+
+def test_check_secrets_allow_marker() -> None:
+    cs = _load_check_secrets()
+    ip = ".".join(["10", "1", "2", "3"])
+    assert cs.scan_text(f"{ip}  # secrets-ok", "x") == []
+
+
+def test_check_secrets_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cs = _load_check_secrets()
+    clean = tmp_path / "clean.txt"
+    clean.write_text("nothing here\n", encoding="utf-8")
+    dirty = tmp_path / "dirty.txt"
+    dirty.write_text("ip=" + ".".join(["192", "168", "0", "1"]) + "\n", encoding="utf-8")
+    binary = tmp_path / "blob.bin"
+    binary.write_bytes(b"\xff\xfe\x00\x01")
+
+    assert cs.main([str(clean), str(binary)]) == 0
+    assert cs.main([str(dirty)]) == 1
+    out = capsys.readouterr().out
+    assert "private LAN IP" in out
+    assert "192" not in out.split("dirty.txt", 1)[1]  # matched value is never echoed
+
+
+def test_repository_is_clean() -> None:
+    """The repository itself must not contain private IPs, MACs or keys."""
+    cs = _load_check_secrets()
+    assert cs.main([]) == 0

@@ -1,0 +1,32 @@
+# Python / virtualenv / caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Build artifacts
+dist/
+build/
+teleqontrol.zip
+SHA256SUMS.txt
+
+# Secrets & local hardware dumps (never commit)
+*.adbkey*
+*.pem
+.env*
+local_probe_*.json
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
