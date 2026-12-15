@@ -21,7 +21,12 @@ from .exceptions import (
     UnsupportedFeatureError,
 )
 from .models import DeviceIdentity, InputSource, PowerState, TclTvState
-from .parcel import build_service_call, parse_parcel_bool, parse_parcel_int32
+from .parcel import (
+    build_service_call,
+    parse_parcel_bool,
+    parse_parcel_float32,
+    parse_parcel_int32,
+)
 from .profiles import (
     GENERIC_ANDROID_TV_PROFILE,
     DeviceProfile,
@@ -40,7 +45,22 @@ _LINK_ETHER_RE = re.compile(r"link/ether\s+([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}
 _INTERFACE_UP_RE = re.compile(r"\bstate UP\b")
 _INPUT_ID_RE = re.compile(r"([A-Za-z][\w.]*/\.?[\w.$]+/HW(\d+))")
 
+_MAIN_TOKEN_RE = re.compile(r"mainSessionToken:\s*(android\.os\.Binder@[0-9A-Fa-f]+)")
+_SESSION_MAP_RE = re.compile(r"sessionStateMap:")
+_ENTRY_INPUT_RE = re.compile(r"^\s*inputId:\s*(\S+)")
+_ENTRY_TOKEN_RE = re.compile(r"^\s*sessionToken:\s*(android\.os\.Binder@[0-9A-Fa-f]+)")
+_STREAM_MUSIC_RE = re.compile(
+    r"-\s*STREAM_MUSIC:(.*?)(?=^\s*-\s*STREAM_\w+:|\Z)", re.DOTALL | re.MULTILINE
+)
+_MUTED_RE = re.compile(r"\bMuted:\s*(true|false)", re.IGNORECASE)
+_STREAM_VOLUME_RE = re.compile(r"\bstreamVolume:\s*(\d+)")
+
 _AWAKE_STATES = frozenset({"Awake", "Dreaming"})
+_DISPLAY_SERVICE = "tcl_tv_display"
+_MUSIC_STREAM = 3
+_MAX_VOLUME = 100
+_KEYCODE_VOLUME_MUTE = 164
+_STREAM_MUSIC_COMMAND = "dumpsys audio | grep -A 10 'STREAM_MUSIC:'"
 _WAKEFULNESS_COMMAND = "dumpsys power | grep -m1 mWakefulness="
 _ZERO_MAC = "00:00:00:00:00:00"
 
@@ -73,11 +93,55 @@ def _split_sections(output: str) -> dict[str, str]:
     return sections
 
 
+def parse_active_input(text: str) -> str | None:
+    """Return the input ID of the main TV session from ``dumpsys tv_input`` output.
+
+    ``mainSessionToken`` is matched against the ``sessionToken`` of the entries in
+    ``sessionStateMap``. Returns None for a ``null`` token or when nothing matches.
+    """
+    main = _MAIN_TOKEN_RE.search(text)
+    map_start = _SESSION_MAP_RE.search(text)
+    if main is None or map_start is None:
+        return None
+    entry: dict[str, str] = {}
+    for line in text[map_start.end() :].splitlines():
+        input_match = _ENTRY_INPUT_RE.match(line)
+        token_match = _ENTRY_TOKEN_RE.match(line)
+        if input_match is not None:
+            key, value = "input", input_match.group(1)
+        elif token_match is not None:
+            key, value = "token", token_match.group(1)
+        else:
+            continue
+        if key in entry:
+            entry = {}
+        entry[key] = value
+        if entry.get("token") == main.group(1) and "input" in entry:
+            return entry["input"]
+    return None
+
+
+def parse_stream_music(text: str) -> tuple[int | None, bool | None]:
+    """Return ``(volume, muted)`` of ``STREAM_MUSIC`` from ``dumpsys audio`` output."""
+    block = _STREAM_MUSIC_RE.search(text)
+    if block is None:
+        return None, None
+    volume = _STREAM_VOLUME_RE.search(block.group(1))
+    muted = _MUTED_RE.search(block.group(1))
+    return (
+        int(volume.group(1)) if volume else None,
+        muted.group(1).lower() == "true" if muted else None,
+    )
+
+
 _IDENTIFY_SECTIONS = (
     _section("serial", "getprop ro.serialno"),
     _section("model", "getprop ro.product.model"),
+    _section("product_name", "getprop ro.product.productName"),
     _section("release", "getprop ro.build.version.release"),
     _section("hardware", "getprop ro.hardware"),
+    _section("client_type_product", "getprop ro.product.clientType"),
+    _section("client_type_boot", "getprop ro.boot.client_type"),
     _section("client_type", "getprop persist.sys.client_type"),
     _section("client_type_ro", "getprop ro.tcl.client_type"),
     _section("eth0", "ip addr show eth0"),
@@ -105,6 +169,14 @@ def _build_poll_command(profile: DeviceProfile) -> str:
         )
         for spec in profile.verified_settings()
     ]
+    if profile.poll_active_input:
+        getters.append(_section("input", "dumpsys tv_input"))
+    if profile.poll_audio:
+        getters.append(_section("audio", _STREAM_MUSIC_COMMAND))
+    if profile.vrr_refresh_rate_tx is not None:
+        getters.append(
+            _section("vrr", build_service_call(_DISPLAY_SERVICE, profile.vrr_refresh_rate_tx))
+        )
     if getters:
         parts.append('case "$W" in *Awake*|*Dreaming*) ' + "; ".join(getters) + ";; esac")
     return "; ".join(parts)
@@ -279,9 +351,11 @@ class TclTvClient:
         """Read device identity and inputs; select a profile unless one is pinned."""
         output = await self._run(_IDENTIFY_COMMAND, _IDENTIFY_TIMEOUT)
         sections = _split_sections(output)
-        client_type = _clean(sections.get("client_type"))
-        if client_type is None:
-            client_type = _clean(sections.get("client_type_ro"))
+        client_type = None
+        for name in ("client_type_product", "client_type_boot", "client_type", "client_type_ro"):
+            client_type = _clean(sections.get(name))
+            if client_type is not None:
+                break
         hardware = _clean(sections.get("hardware"))
         android_version = _clean(sections.get("release"))
         profile = self._profile
@@ -290,7 +364,7 @@ class TclTvClient:
         inputs = _parse_inputs(sections.get("inputs", ""), profile.default_inputs)
         identity = DeviceIdentity(
             serial=_clean(sections.get("serial")),
-            model=_clean(sections.get("model")),
+            model=_clean(sections.get("product_name")) or _clean(sections.get("model")),
             client_type=client_type,
             hardware=hardware,
             android_version=android_version,
@@ -325,7 +399,14 @@ class TclTvClient:
         power = PowerState.ON if wakefulness in _AWAKE_STATES else PowerState.STANDBY
         settings: dict[str, int | bool] = {}
         backlight: int | None = None
+        active_input: str | None = None
+        volume: int | None = None
+        is_muted: bool | None = None
+        vrr_refresh_rate: float | None = None
         if power is PowerState.ON:
+            active_input = parse_active_input(sections.get("input", ""))
+            volume, is_muted = parse_stream_music(sections.get("audio", ""))
+            vrr_refresh_rate = self._parse_vrr(sections.get("vrr"))
             for spec in profile.verified_settings():
                 raw = sections.get(f"set_{spec.key}")
                 if raw is None:
@@ -343,8 +424,22 @@ class TclTvClient:
             is_reachable=True,
             wakefulness=wakefulness,
             backlight=backlight,
+            active_input=active_input,
+            volume=volume,
+            is_muted=is_muted,
+            vrr_refresh_rate=vrr_refresh_rate,
             settings=settings,
         )
+
+    @staticmethod
+    def _parse_vrr(raw: str | None) -> float | None:
+        if raw is None:
+            return None
+        try:
+            return parse_parcel_float32(raw)
+        except BinderTransactionError as err:
+            _LOGGER.debug("Could not read VRR refresh rate: %s", err)
+            return None
 
     # --------------------------------------------------------------------- power
 
@@ -499,3 +594,27 @@ class TclTvClient:
     async def async_set_backlight(self, level: int) -> bool:
         """Set the backlight (0..100) via ``tcl_tv_display`` TX 100."""
         return await self.async_set_setting("backlight", level)
+
+    # -------------------------------------------------------------------- volume
+
+    async def _media_volume(self, *args: str) -> None:
+        command = f"cmd media_session volume --stream {_MUSIC_STREAM} {' '.join(args)}"
+        output = await self._run(command)
+        if "Error" in output or "Exception" in output:
+            raise TeleQontrolError(f"could not change volume: {' '.join(output.split())[:80]}")
+
+    async def async_set_volume(self, level: int) -> None:
+        """Set the music stream volume (0..100)."""
+        if isinstance(level, bool) or not isinstance(level, int):
+            raise ValueError("volume must be an integer")
+        if not 0 <= level <= _MAX_VOLUME:
+            raise ValueError(f"volume must be between 0 and {_MAX_VOLUME}")
+        await self._media_volume("--set", str(level))
+
+    async def async_set_mute(self, muted: bool) -> None:
+        """Mute or unmute the music stream."""
+        await self._media_volume("--adj", "mute" if muted else "unmute")
+
+    async def async_mute_toggle(self) -> None:
+        """Toggle mute via the volume-mute keyevent."""
+        await self.async_send_keyevent(_KEYCODE_VOLUME_MUTE)

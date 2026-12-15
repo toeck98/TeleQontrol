@@ -18,6 +18,7 @@ from .models import DeviceIdentity, InputSource, PowerState, TclTvState
 from .parcel import (
     build_service_call,
     parse_parcel_bool,
+    parse_parcel_float32,
     parse_parcel_int32,
     parse_parcel_words,
 )
@@ -59,6 +60,7 @@ __all__ = [
     "get_profile",
     "normalize_mac",
     "parse_parcel_bool",
+    "parse_parcel_float32",
     "parse_parcel_int32",
     "parse_parcel_words",
     "resolve_profile",

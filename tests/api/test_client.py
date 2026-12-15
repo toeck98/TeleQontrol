@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable
 
 import pytest
@@ -45,6 +46,30 @@ def poll_output(wakefulness: str, backlight: int | None = None) -> str:
     return text
 
 
+TV_INPUT_DUMP = """\
+TvInputManagerService
+  mainSessionToken: android.os.Binder@a1b2c3
+  sessionStateMap:
+    inputId: com.tcl.tvinput/.TvPassThroughService/HW15
+    sessionToken: android.os.Binder@0f0f0f
+    inputId: com.tcl.tvinput/.TvPassThroughService/HW16
+    sessionToken: android.os.Binder@a1b2c3
+"""
+
+AUDIO_DUMP = """\
+- STREAM_MUSIC:
+   Muted: false
+   Muted Internally: false
+   Min: 0
+   Max: 100
+   streamVolume:20
+   Current: 2 (speaker): 20
+- STREAM_ALARM:
+   Muted: true
+   streamVolume:7
+"""
+
+
 def interface(name: str, mac: str, *, up: bool) -> str:
     flags = "UP,LOWER_UP" if up else "UP"
     state = "UP" if up else "DOWN"
@@ -70,6 +95,9 @@ def identify_output(
     *,
     client_type: str = "TCL-EU-MT9653-S1",
     client_type_ro: str = "",
+    client_type_product: str = "",
+    client_type_boot: str = "",
+    product_name: str = "",
     hardware: str = "mt5896",
     release: str = "14",
     eth0: str = "",
@@ -79,8 +107,11 @@ def identify_output(
     return (
         "@@TQ:serial@@\nSN-TEST-1\n"
         "@@TQ:model@@\nSmart TV Pro\n"
+        f"@@TQ:product_name@@\n{product_name}\n"
         f"@@TQ:release@@\n{release}\n"
         f"@@TQ:hardware@@\n{hardware}\n"
+        f"@@TQ:client_type_product@@\n{client_type_product}\n"
+        f"@@TQ:client_type_boot@@\n{client_type_boot}\n"
         f"@@TQ:client_type@@\n{client_type}\n"
         f"@@TQ:client_type_ro@@\n{client_type_ro}\n"
         f"@@TQ:eth0@@\n{eth0}\n"
@@ -172,7 +203,155 @@ async def test_poll_only_runs_getters_when_awake() -> None:
 async def test_poll_only_includes_verified_getters() -> None:
     transport = FakeTransport()
     await make_client(transport).async_poll_state()
-    assert transport.commands[0].count("service call") == 1
+    command = transport.commands[0]
+    for tx in ("101", "30", "32", "36", "54", "77", "172", "147"):
+        assert re.search(rf"service call tcl_tv_display {tx}\b", command)
+    assert "service call hdmi_control 10001" in command
+    # Unverified getters (e.g. picture_mode TX 27, night_mode) are not polled.
+    assert "service call tcl_tv_display 27" not in command
+    assert "service call hdmi_control 10017" not in command
+
+
+async def test_poll_reads_input_audio_and_vrr() -> None:
+    output = (
+        poll_output("Awake", 20)
+        + f"@@TQ:input@@\n{TV_INPUT_DUMP}\n"
+        + f"@@TQ:audio@@\n{AUDIO_DUMP}\n"
+        + "@@TQ:vrr@@\nResult: Parcel(00000000 42f00000   'B.......')\n"
+    )
+    transport = FakeTransport(handler_for({"mWakefulness": output}))
+    state = await make_client(transport).async_poll_state()
+    assert state.active_input == "com.tcl.tvinput/.TvPassThroughService/HW16"
+    assert state.volume == 20
+    assert state.is_muted is False
+    assert state.vrr_refresh_rate == 120.0
+    command = transport.commands[0]
+    assert "dumpsys tv_input" in command
+    assert "STREAM_MUSIC" in command
+    assert "service call tcl_tv_display 147" in command
+
+
+async def test_poll_vrr_binder_error_is_ignored() -> None:
+    output = poll_output("Awake") + "@@TQ:vrr@@\nResult: Parcel(ffffffff)\n"
+    transport = FakeTransport(handler_for({"mWakefulness": output}))
+    state = await make_client(transport).async_poll_state()
+    assert state.vrr_refresh_rate is None
+
+
+async def test_poll_standby_ignores_media_state() -> None:
+    output = poll_output("Asleep") + f"@@TQ:input@@\n{TV_INPUT_DUMP}\n@@TQ:audio@@\n{AUDIO_DUMP}\n"
+    transport = FakeTransport(handler_for({"mWakefulness": output}))
+    state = await make_client(transport).async_poll_state()
+    assert state.active_input is None
+    assert state.volume is None
+    assert state.is_muted is None
+    assert state.vrr_refresh_rate is None
+
+
+async def test_poll_generic_profile_skips_media_sections() -> None:
+    transport = FakeTransport()
+    await make_client(transport, profile=None).async_poll_state()
+    command = transport.commands[0]
+    assert "tv_input" not in command
+    assert "STREAM_MUSIC" not in command
+
+
+# ----------------------------------------------------- active input / volume
+
+
+def test_active_input_matches_main_session_token() -> None:
+    assert (
+        client_module.parse_active_input(TV_INPUT_DUMP)
+        == "com.tcl.tvinput/.TvPassThroughService/HW16"
+    )
+
+
+def test_active_input_null_token_is_none() -> None:
+    main_line = "mainSessionToken: android.os.Binder@a1b2c3"
+    text = TV_INPUT_DUMP.replace(main_line, "mainSessionToken: null")
+    assert "mainSessionToken: null" in text
+    assert client_module.parse_active_input(text) is None
+
+
+def test_active_input_without_match_is_none() -> None:
+    text = TV_INPUT_DUMP.replace("Binder@a1b2c3", "Binder@ffffff", 1)
+    assert client_module.parse_active_input(text) is None
+
+
+def test_active_input_without_session_map_is_none() -> None:
+    assert client_module.parse_active_input("mainSessionToken: android.os.Binder@a1b2c3") is None
+    assert client_module.parse_active_input("") is None
+
+
+def test_active_input_token_before_input_id() -> None:
+    text = (
+        "mainSessionToken: android.os.Binder@abc\n"
+        "sessionStateMap:\n"
+        "  sessionToken: android.os.Binder@111\n"
+        "  inputId: other/.Svc/HW1\n"
+        "  sessionToken: android.os.Binder@abc\n"
+        "  inputId: com.tcl.tvinput/.TvPassThroughService/HW17\n"
+    )
+    assert client_module.parse_active_input(text) == "com.tcl.tvinput/.TvPassThroughService/HW17"
+
+
+def test_stream_music_volume_and_mute() -> None:
+    assert client_module.parse_stream_music(AUDIO_DUMP) == (20, False)
+    assert client_module.parse_stream_music(AUDIO_DUMP.replace("false", "true", 1)) == (20, True)
+
+
+def test_stream_music_ignores_other_streams() -> None:
+    text = "- STREAM_MUSIC:\n   Min: 0\n- STREAM_ALARM:\n   Muted: true\n   streamVolume:7\n"
+    assert client_module.parse_stream_music(text) == (None, None)
+
+
+def test_stream_music_missing_block() -> None:
+    assert client_module.parse_stream_music("- STREAM_ALARM:\n   Muted: true\n") == (None, None)
+    assert client_module.parse_stream_music("") == (None, None)
+
+
+async def test_set_volume_uses_media_session() -> None:
+    transport = FakeTransport()
+    await make_client(transport).async_set_volume(35)
+    assert transport.commands == ["cmd media_session volume --stream 3 --set 35"]
+
+
+@pytest.mark.parametrize("level", [0, 100])
+async def test_set_volume_accepts_bounds(level: int) -> None:
+    transport = FakeTransport()
+    await make_client(transport).async_set_volume(level)
+    assert transport.commands == [f"cmd media_session volume --stream 3 --set {level}"]
+
+
+@pytest.mark.parametrize("level", [-1, 101, True, 1.5, "5"])
+async def test_set_volume_validates(level: object) -> None:
+    transport = FakeTransport()
+    with pytest.raises(ValueError, match="volume"):
+        await make_client(transport).async_set_volume(level)  # type: ignore[arg-type]
+    assert transport.commands == []
+
+
+async def test_set_volume_reports_errors() -> None:
+    transport = FakeTransport(lambda command: "Exception occurred while executing 'volume'")
+    with pytest.raises(TeleQontrolError, match="volume"):
+        await make_client(transport).async_set_volume(10)
+
+
+async def test_set_mute_and_unmute() -> None:
+    transport = FakeTransport()
+    client = make_client(transport)
+    await client.async_set_mute(True)
+    await client.async_set_mute(False)
+    assert transport.commands == [
+        "cmd media_session volume --stream 3 --adj mute",
+        "cmd media_session volume --stream 3 --adj unmute",
+    ]
+
+
+async def test_mute_toggle_sends_volume_mute_keyevent() -> None:
+    transport = FakeTransport()
+    await make_client(transport).async_mute_toggle()
+    assert transport.commands == ["input keyevent 164"]
 
 
 async def test_poll_standby_skips_settings() -> None:
@@ -298,6 +477,33 @@ async def test_identify_c7k() -> None:
         ("com.tcl.tvinput/.TunerInputService/HW2", "Live TV", True),
         ("com.other.app/.OtherTuner/HW7", "Live TV", True),
     ]
+
+
+async def test_identify_prefers_product_name_and_ro_client_type_props() -> None:
+    output = identify_output(
+        client_type="legacy-value",
+        client_type_product="TCL-EU-MT9653-S1",
+        client_type_boot="ignored-boot-value",
+        product_name="C7K",
+    )
+    transport = FakeTransport(handler_for({"getprop": output}))
+    client = make_client(transport, profile=None)
+    identity = await client.async_identify()
+    assert identity.model == "C7K"
+    assert identity.client_type == "TCL-EU-MT9653-S1"
+    assert client.profile is TCL_MT9653_A14_PROFILE
+    command = transport.commands[0]
+    assert "getprop ro.product.clientType" in command
+    assert "getprop ro.boot.client_type" in command
+    assert "getprop ro.product.productName" in command
+
+
+async def test_identify_falls_back_to_boot_client_type() -> None:
+    output = identify_output(client_type="", client_type_boot="TCL-EU-MT9653-S1")
+    transport = FakeTransport(handler_for({"getprop": output}))
+    identity = await make_client(transport, profile=None).async_identify()
+    assert identity.client_type == "TCL-EU-MT9653-S1"
+    assert identity.model == "Smart TV Pro"
 
 
 async def test_identify_reads_everything_in_one_shell_call() -> None:
@@ -536,7 +742,29 @@ async def test_power_on_resets_waking_flag_on_errors() -> None:
 async def test_set_backlight_calls_tx_100() -> None:
     transport = FakeTransport(lambda command: parcel(1))
     assert await make_client(transport).async_set_backlight(55) is True
-    assert transport.commands == ["service call tcl_tv_display 100 i32 0 i32 55 i32 0"]
+    # Suffix 2 = EN_TCL_ACT_EXEC_SAVE (apply and persist).
+    assert transport.commands == ["service call tcl_tv_display 100 i32 0 i32 55 i32 2"]
+
+
+async def test_set_verified_enum_and_number_settings_use_exec_save() -> None:
+    transport = FakeTransport(lambda command: parcel(1))
+    client = make_client(transport)
+    assert await client.async_set_setting("color_temperature", 2) is True
+    assert await client.async_set_setting("brightness", 40) is True
+    assert transport.commands == [
+        "service call tcl_tv_display 53 i32 0 i32 0 i32 2 i32 2",
+        "service call tcl_tv_display 29 i32 0 i32 0 i32 40 i32 2",
+    ]
+    with pytest.raises(ValueError, match="one of"):
+        await client.async_set_setting("motion_clarity", 9)
+
+
+async def test_hdr_mode_is_read_only() -> None:
+    transport = FakeTransport(lambda command: parcel(5))
+    client = make_client(transport)
+    assert await client.async_get_setting("hdr_mode") == 5
+    with pytest.raises(UnsupportedFeatureError, match="read-only"):
+        await client.async_set_setting("hdr_mode", 0)
 
 
 async def test_set_backlight_returns_false_for_rejected_value() -> None:
@@ -599,15 +827,15 @@ async def test_get_unknown_setting_raises() -> None:
 async def test_unverified_write_is_blocked_by_default() -> None:
     transport = FakeTransport(lambda command: parcel(1))
     with pytest.raises(UnsupportedFeatureError, match="not verified"):
-        await make_client(transport).async_set_setting("brightness", 40)
+        await make_client(transport).async_set_setting("local_dimming", 2)
     assert transport.commands == []
 
 
 async def test_unverified_write_with_explicit_opt_in() -> None:
     transport = FakeTransport(lambda command: parcel(1))
     client = make_client(transport)
-    assert await client.async_set_setting("brightness", 40, allow_unverified=True) is True
-    assert transport.commands == ["service call tcl_tv_display 29 i32 0 i32 40 i32 0 i32 0"]
+    assert await client.async_set_setting("local_dimming", 2, allow_unverified=True) is True
+    assert transport.commands == ["service call tcl_tv_display 96 i32 0 i32 2 i32 0"]
 
 
 async def test_bool_setting_is_encoded_as_int() -> None:
