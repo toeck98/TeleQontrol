@@ -62,6 +62,9 @@ class DeviceProfile:
     sleep_keyevent: int = 223
     wakeup_keyevent: int = 224
     match_android_versions: tuple[str, ...] = ()
+    poll_active_input: bool = False
+    poll_audio: bool = False
+    vrr_refresh_rate_tx: int | None = None
 
     def matches(
         self,

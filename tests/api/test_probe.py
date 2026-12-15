@@ -124,17 +124,17 @@ def test_format_diff() -> None:
 
 def test_format_table_aligns_columns() -> None:
     backlight = TCL_MT9653_A14_PROFILE.settings["backlight"]
-    contrast = TCL_MT9653_A14_PROFILE.settings["contrast"]
+    local_dimming = TCL_MT9653_A14_PROFILE.settings["local_dimming"]
     readings = [
         probe.decode_reading(backlight, parcel(20)),
-        probe.decode_reading(contrast, "garbage"),
+        probe.decode_reading(local_dimming, "garbage"),
     ]
     lines = probe.format_table(readings).splitlines()
     assert len(lines) == 4
     assert lines[0].split() == ["SETTING", "SERVICE", "TX", "VERIFIED", "RAW", "PARCEL", "INT32"]
     assert set(lines[1].replace(" ", "")) == {"-"}
     assert lines[2].split()[:4] == ["backlight", "tcl_tv_display", "101", "yes"]
-    assert lines[3].split()[:4] == ["contrast", "tcl_tv_display", "32", "no"]
+    assert lines[3].split()[:4] == ["local_dimming", "tcl_tv_display", "97", "no"]
     assert lines[3].rstrip() == lines[3]
     assert lines[0].index("TX") == lines[2].index("101")
 
@@ -216,7 +216,7 @@ async def test_identify_command(capsys: pytest.CaptureFixture[str]) -> None:
     assert "SN-TEST-1" in out
     assert MAC in out
     assert "tcl_mt9653_a14" in out
-    assert "1 verified" in out
+    assert "8 verified" in out
     assert "com.tcl.tvinput/.TvPassThroughService/HW15" in out
     assert "HDMI 1" in out
 

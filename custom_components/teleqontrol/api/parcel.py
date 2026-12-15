@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import struct
 
 from .exceptions import BinderTransactionError
 
@@ -75,6 +76,14 @@ def parse_parcel_int32(output: str) -> int:
 def parse_parcel_bool(output: str) -> bool:
     """Return the boolean return value of a ``service call`` parcel."""
     return _return_word(output) != 0
+
+
+def parse_parcel_float32(output: str) -> float:
+    """Return the IEEE-754 float32 return value of a ``service call`` parcel.
+
+    The raw word is the bit pattern of the float, e.g. ``0x42f00000`` -> ``120.0``.
+    """
+    return float(struct.unpack("<f", struct.pack("<I", _return_word(output)))[0])
 
 
 def build_service_call(service: str, tx_code: int, *int_args: int) -> str:

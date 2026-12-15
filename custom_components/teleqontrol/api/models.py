@@ -46,4 +46,7 @@ class TclTvState:
     wakefulness: str | None = None
     backlight: int | None = None
     active_input: str | None = None
+    volume: int | None = None
+    is_muted: bool | None = None
+    vrr_refresh_rate: float | None = None
     settings: dict[str, int | bool] = field(default_factory=dict)

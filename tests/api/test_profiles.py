@@ -21,40 +21,63 @@ from custom_components.teleqontrol.api import (
     get_profile,
     resolve_profile,
 )
+from custom_components.teleqontrol.api.profiles.mt9653_a14 import (
+    EN_APPLY_ALL_PICMODE,
+    EN_APPLY_CURRENT,
+    EN_TCL_ACT_EXEC,
+    EN_TCL_ACT_EXEC_SAVE,
+    EN_TCL_ACT_SAVE,
+)
 
 CLIENT_TYPE = "TCL-EU-MT9653-S1"
 
 UNVERIFIED_TX = {
     "picture_mode": (27, 26),
-    "brightness": (30, 29),
-    "contrast": (32, 31),
-    "sharpness": (36, 35),
     "dynamic_contrast": (48, 47),
     "gamma_level": (52, 51),
-    "color_temperature": (54, 53),
-    "motion_clarity": (77, 76),
     "led_motion_clarity": (85, 84),
     "local_dimming": (97, 96),
     "micro_dimming": (99, 98),
     "mix_dimming": (105, 104),
     "vrr_mode": (125, 124),
     "allm_mode": (127, 126),
-    "hdr_mode": (172, 173),
 }
-HDMI_TX = {
+# Verified live (getter) incl. the setter layout from ITvPqManager.
+VERIFIED_PQ_NUMBERS = {
+    "brightness": (30, 29),
+    "contrast": (32, 31),
+    "sharpness": (36, 35),
+}
+VERIFIED_PQ_ENUMS = {
+    "color_temperature": (54, 53),
+    "motion_clarity": (77, 76),
+}
+UNVERIFIED_HDMI_TX = {
     "night_mode": (10017, 10016),
     "bass_enhancer": (10019, 10018),
     "dialog_enhancer": (10023, 10022),
-    "earc_status": (10001, None),
+}
+HDMI_TX = {**UNVERIFIED_HDMI_TX, "earc_status": (10001, None)}
+VERIFIED_KEYS = {
+    "backlight",
+    "hdr_mode",
+    "earc_status",
+    *VERIFIED_PQ_NUMBERS,
+    *VERIFIED_PQ_ENUMS,
 }
 
 
 # --------------------------------------------------------------- C7K profile
 
 
-def test_backlight_is_the_only_verified_setting() -> None:
+def test_verified_settings_are_exactly_the_live_verified_ones() -> None:
     verified = TCL_MT9653_A14_PROFILE.verified_settings()
-    assert [spec.key for spec in verified] == ["backlight"]
+    assert {spec.key for spec in verified} == VERIFIED_KEYS
+
+
+def test_act_and_apply_type_constants() -> None:
+    assert (EN_APPLY_CURRENT, EN_APPLY_ALL_PICMODE) == (0, 1)
+    assert (EN_TCL_ACT_EXEC, EN_TCL_ACT_SAVE, EN_TCL_ACT_EXEC_SAVE) == (0, 1, 2)
 
 
 def test_backlight_spec_matches_reference() -> None:
@@ -64,8 +87,91 @@ def test_backlight_spec_matches_reference() -> None:
     assert spec.kind is SettingKind.NUMBER
     assert (spec.min_value, spec.max_value) == (0, 100)
     assert spec.setter_prefix_args == (0,)
-    assert spec.setter_suffix_args == (0,)
+    assert spec.setter_suffix_args == (EN_TCL_ACT_EXEC_SAVE,)
     assert spec.verified is True
+
+
+@pytest.mark.parametrize(("key", "tx"), list(VERIFIED_PQ_NUMBERS.items()))
+def test_verified_picture_numbers(key: str, tx: tuple[int, int]) -> None:
+    spec = TCL_MT9653_A14_PROFILE.settings[key]
+    assert spec.service == "tcl_tv_display"
+    assert (spec.getter_tx, spec.setter_tx) == tx
+    assert spec.kind is SettingKind.NUMBER
+    assert (spec.min_value, spec.max_value) == (0, 100)
+    assert spec.getter_args == (0,)
+    assert spec.setter_prefix_args == (0, 0)
+    assert spec.setter_suffix_args == (2,)
+    assert spec.verified is True
+
+
+@pytest.mark.parametrize(("key", "tx"), list(VERIFIED_PQ_ENUMS.items()))
+def test_verified_picture_enums(key: str, tx: tuple[int, int]) -> None:
+    spec = TCL_MT9653_A14_PROFILE.settings[key]
+    assert (spec.getter_tx, spec.setter_tx) == tx
+    assert spec.kind is SettingKind.ENUM
+    assert spec.getter_args == (0,)
+    assert spec.setter_prefix_args == (0, 0)
+    assert spec.setter_suffix_args == (2,)
+    assert spec.verified is True
+
+
+def test_hdr_mode_is_verified_and_read_only() -> None:
+    spec = TCL_MT9653_A14_PROFILE.settings["hdr_mode"]
+    assert (spec.getter_tx, spec.setter_tx) == (172, None)
+    assert spec.verified is True
+    assert spec.enum_map == {
+        0: "sdr",
+        1: "hdr10",
+        2: "hdr10_plus",
+        3: "hlg",
+        4: "hlg18",
+        5: "dolby_vision",
+        6: "hdr10_plus_premium",
+        7: "unknown",
+    }
+
+
+def test_color_temperature_enum_map() -> None:
+    spec = TCL_MT9653_A14_PROFILE.settings["color_temperature"]
+    assert spec.enum_map == {
+        0: "cool",
+        1: "standard",
+        2: "warm",
+        3: "personal",
+        4: "custom_1",
+        5: "cool_1",
+        6: "cool_2",
+        7: "cool_3",
+        8: "cool_4",
+        9: "warm_1",
+        10: "warm_2",
+        11: "warm_3",
+        12: "warm_4",
+    }
+
+
+def test_motion_clarity_enum_map() -> None:
+    spec = TCL_MT9653_A14_PROFILE.settings["motion_clarity"]
+    assert spec.enum_map == {
+        0: "off",
+        1: "low",
+        2: "mid",
+        3: "high",
+        4: "custom",
+        5: "24p_film",
+    }
+
+
+@pytest.mark.parametrize("key", ["dynamic_contrast", "led_motion_clarity"])
+def test_getters_that_need_an_i32_argument(key: str) -> None:
+    spec = TCL_MT9653_A14_PROFILE.settings[key]
+    assert spec.getter_args == (0,)
+    assert spec.verified is False
+
+
+@pytest.mark.parametrize("key", ["picture_mode", "local_dimming"])
+def test_partially_mapped_settings_stay_unverified(key: str) -> None:
+    assert TCL_MT9653_A14_PROFILE.settings[key].verified is False
 
 
 @pytest.mark.parametrize(("key", "tx"), list(UNVERIFIED_TX.items()))
@@ -77,16 +183,40 @@ def test_prepared_display_settings(key: str, tx: tuple[int, int]) -> None:
 
 
 @pytest.mark.parametrize(("key", "tx"), list(HDMI_TX.items()))
-def test_prepared_hdmi_settings(key: str, tx: tuple[int, int | None]) -> None:
+def test_hdmi_settings(key: str, tx: tuple[int, int | None]) -> None:
     spec = TCL_MT9653_A14_PROFILE.settings[key]
     assert spec.service == "hdmi_control"
     assert (spec.getter_tx, spec.setter_tx) == tx
-    assert spec.verified is False
+    # night_mode/bass_enhancer/dialog_enhancer return -1 without a CEC/eARC soundbar.
+    assert spec.verified is (key == "earc_status")
 
 
 def test_profile_contains_exactly_the_documented_settings() -> None:
-    expected = {"backlight", *UNVERIFIED_TX, *HDMI_TX}
+    expected = {
+        "backlight",
+        "hdr_mode",
+        *VERIFIED_PQ_NUMBERS,
+        *VERIFIED_PQ_ENUMS,
+        *UNVERIFIED_TX,
+        *HDMI_TX,
+    }
     assert set(TCL_MT9653_A14_PROFILE.settings) == expected
+
+
+def test_poll_flags() -> None:
+    assert TCL_MT9653_A14_PROFILE.poll_active_input is True
+    assert TCL_MT9653_A14_PROFILE.poll_audio is True
+    assert TCL_MT9653_A14_PROFILE.vrr_refresh_rate_tx == 147
+    assert GENERIC_ANDROID_TV_PROFILE.poll_active_input is False
+    assert GENERIC_ANDROID_TV_PROFILE.poll_audio is False
+    assert GENERIC_ANDROID_TV_PROFILE.vrr_refresh_rate_tx is None
+
+
+def test_state_defaults_for_media_fields() -> None:
+    state = TclTvState(PowerState.ON, True)
+    assert state.volume is None
+    assert state.is_muted is None
+    assert state.vrr_refresh_rate is None
 
 
 def test_settings_are_keyed_by_their_own_key() -> None:

@@ -8,6 +8,7 @@ from custom_components.teleqontrol.api import (
     BinderTransactionError,
     build_service_call,
     parse_parcel_bool,
+    parse_parcel_float32,
     parse_parcel_int32,
     parse_parcel_words,
 )
@@ -65,6 +66,32 @@ def test_int32_positive() -> None:
 )
 def test_int32_is_signed(word: str, expected: int) -> None:
     assert parse_parcel_int32(f"Result: Parcel(00000000 {word}   '........')") == expected
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("42f00000", 120.0),
+        ("42700000", 60.0),
+        ("00000000", 0.0),
+        ("bf800000", -1.0),
+        ("3fc00000", 1.5),
+    ],
+)
+def test_float32(word: str, expected: float) -> None:
+    assert parse_parcel_float32(f"Result: Parcel(00000000 {word}   'B.......')") == expected
+
+
+def test_float32_exception_header_raises() -> None:
+    with pytest.raises(BinderTransactionError, match="exception"):
+        parse_parcel_float32("Result: Parcel(fffffffc 42f00000)")
+
+
+def test_float32_empty_and_missing_value_raise() -> None:
+    with pytest.raises(BinderTransactionError, match="empty"):
+        parse_parcel_float32("Result: Parcel()")
+    with pytest.raises(BinderTransactionError, match="no return value"):
+        parse_parcel_float32("Result: Parcel(00000000)")
 
 
 def test_int32_exception_header_raises() -> None:
