@@ -1,0 +1,67 @@
+# Entwicklung
+
+## Lokales Setup
+
+Python ≥ 3.12 (CI: 3.13, lokal getestet mit 3.14).
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+| Zweck | Befehl |
+|---|---|
+| Lint | `ruff check .` |
+| Format prüfen / anwenden | `ruff format --check .` / `ruff format .` |
+| Typprüfung (strict) | `mypy custom_components/teleqontrol` |
+| Tests + Coverage (≥ 85 %) | `pytest --cov=custom_components.teleqontrol --cov-report=term-missing --cov-fail-under=85` |
+| PII-/Secret-Guard | `python scripts/check_secrets.py` |
+| Workflow-Lint | `actionlint` |
+
+`scripts/check_secrets.py` prüft getrackte (und neue, nicht ignorierte) Dateien auf private Schlüssel,
+private LAN-IPs (10/8, 172.16/12, 192.168/16) und MAC-Adressen. Für Beispiele in Doku und Tests
+immer die RFC-5737-Adressen (`192.0.2.x`, `198.51.100.x`, `203.0.113.x`) und Platzhalter-MACs verwenden.
+Muss eine Zeile ein Muster bewusst enthalten, kann sie mit dem Marker `secrets-ok` ausgenommen werden.
+
+## Architekturprinzipien (Multi-TV)
+
+- **Ein Config Entry = ein TV.** Kein modulweiter oder globaler Zustand; ADB-Verbindung, Coordinator
+  und Caches liegen pro Entry (`entry.runtime_data`).
+- **Eindeutige IDs:** Entities und Devices werden über eine stabile, TV-bezogene ID identifiziert
+  (nicht über die IP, die sich ändern kann).
+- **Isolierte Fehler:** Ein nicht erreichbarer TV darf andere Einträge nicht blockieren; Timeouts und
+  Reconnects sind pro Verbindung gekapselt.
+- **Transport:** `adb-shell` direkt (Port `5555`), kein ADB-Daemon. Power-On = Wake-on-LAN + ADB-Wake.
+- **Systemservices:** Binder-Transaktionen laut [c7k-api-reference.md](c7k-api-reference.md) statt Tasten-Makros.
+- **Keine Secrets im Repo:** ADB-Keys, IPs und MACs liegen ausschließlich in der HA-Konfiguration.
+
+## GitHub-Repository-Einstellungen (Checkliste)
+
+- [ ] **Description** gesetzt (z. B. „Home Assistant integration for TCL Google TV via ADB & Wake-on-LAN“)
+- [ ] **Topics:** `home-assistant`, `hacs`, `hacs-integration`, `tcl`, `google-tv`, `adb`, `wake-on-lan`
+- [ ] Repository **public** (Voraussetzung für HACS)
+- [ ] **Merge-Strategie:** nur *Squash merge* (Titel = PR-Titel, damit Conventional Commits greifen); Merge-Commit und Rebase deaktiviert; „Automatically delete head branches“ aktiv
+- [ ] **Settings → Actions → General → Workflow permissions:** „Allow GitHub Actions to create and approve pull requests“ aktivieren (nötig für release-please)
+- [ ] **Branch Ruleset für `main`:** Pull Request erforderlich, Force-Push und Löschen verbieten, erforderliche Status-Checks:
+  `Lint & Typecheck`, `Unit & HA Integration Tests`, `Validate with hassfest`, `Validate with HACS`
+- [ ] Dependabot-Updates und Security-Alerts aktiv
+
+## Conventional Commits & release-please
+
+Commits (bzw. Squash-Titel) folgen [Conventional Commits](https://www.conventionalcommits.org/):
+`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `refactor:`, `test:`; Breaking Changes mit `!` oder `BREAKING CHANGE:`.
+Solange die Version `< 1.0.0` ist, erhöht `feat` die Minor- und `fix` die Patch-Version
+(`bump-minor-pre-major`, `bump-patch-for-minor-pre-major`).
+
+Bei jedem Push auf `main` pflegt `release-please` einen Release-PR (Changelog + Versionssprung in
+`custom_components/teleqontrol/manifest.json` und `pyproject.toml`, Stand in `.github/.release-please-manifest.json`).
+Beim Merge dieses PRs entstehen Tag und GitHub-Release.
+
+## HACS-Update-Flow
+
+1. Release-PR mergen → Tag `vX.Y.Z` + GitHub-Release.
+2. Der Job *Publish HACS Release Zip* baut `teleqontrol.zip` (Inhalt von `custom_components/teleqontrol/`
+   direkt im Zip-Root, wie für `zip_release: true` erforderlich) und `SHA256SUMS.txt` und hängt beide ans Release.
+3. HACS erkennt das neue Release und bietet es den Nutzern als Update an; installiert wird das Zip-Asset
+   `teleqontrol.zip`.

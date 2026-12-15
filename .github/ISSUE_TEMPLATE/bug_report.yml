@@ -1,0 +1,48 @@
+name: Bug Report
+description: Ein Fehler in TeleQontrol
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bitte **keine** IP-Adressen, MAC-Adressen oder ADB-Keys in Logs oder Beschreibung posten.
+  - type: textarea
+    id: description
+    attributes:
+      label: Beschreibung
+      description: Was ist passiert, was hast du erwartet?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Schritte zur Reproduktion
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home-Assistant-Version
+      placeholder: "2025.1.0"
+    validations:
+      required: true
+  - type: input
+    id: integration_version
+    attributes:
+      label: TeleQontrol-Version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: tv_model
+    attributes:
+      label: TV-Modell und Firmware
+      placeholder: "TCL C7K, Android 14"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Debug-Logs (anonymisiert).
+      render: text

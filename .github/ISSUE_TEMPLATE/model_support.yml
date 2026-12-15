@@ -1,0 +1,52 @@
+name: Modell-/Firmware-Support
+description: Unterstützung für ein neues TCL-Modell oder eine neue Firmware anfragen
+labels: ["model-support"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bitte **keine** IP-Adressen, MAC-Adressen oder ADB-Keys angeben.
+  - type: input
+    id: model
+    attributes:
+      label: Modell
+      placeholder: "TCL C7K"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Plattform / Client-Typ
+      description: Z. B. Client-Typ oder Board-Name des TVs.
+      placeholder: "TCL-EU-MT9653-S1"
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android-/Firmware-Version
+      placeholder: "Android 14"
+    validations:
+      required: true
+  - type: textarea
+    id: services
+    attributes:
+      label: Ausgabe von `service list` (TCL-relevante Zeilen)
+      description: Zeilen mit `tcl`, `hdmi_control`, `tv_input`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: tested
+    attributes:
+      label: Bereits getestete Funktionen
+      description: Backlight, Bildmodus, HDMI-Umschaltung, Wake-on-LAN, …
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Bestätigung
+      options:
+        - label: Ich habe USB-Debugging, Schnellstart und Netzwerk-Standby am TV aktiviert.
+          required: true
+        - label: Ich habe alle IPs, MACs und Keys aus meinen Angaben entfernt.
+          required: true
