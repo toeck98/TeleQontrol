@@ -36,6 +36,26 @@ Muss eine Zeile ein Muster bewusst enthalten, kann sie mit dem Marker `secrets-o
 - **Systemservices:** Binder-Transaktionen laut [c7k-api-reference.md](c7k-api-reference.md) statt Tasten-Makros.
 - **Keine Secrets im Repo:** ADB-Keys, IPs und MACs liegen ausschließlich in der HA-Konfiguration.
 
+## Protokoll-Core & Probe-CLI
+
+`custom_components/teleqontrol/api/` ist der Home-Assistant-unabhängige Protokoll-Core (keine
+`homeassistant.*`-Imports; `adb_shell` wird erst beim ersten Verbindungsaufbau importiert). Jede
+`TclTvClient`-/`AdbTransport`-Instanz hält eigenen Zustand, eigenes Lock und eigenes `DeviceProfile`.
+Neue Modelle werden als `DeviceProfile` unter `api/profiles/` ergänzt; Einstellungen bleiben
+`verified=False` (Schreibzugriffe blockiert), bis sie am echten Gerät bestätigt sind.
+
+`scripts/c7k_probe.py` ist ein reines Lese-Diagnosetool (Extra `adb` nötig: `pip install -e ".[adb]"`):
+
+```bash
+python scripts/c7k_probe.py --host 192.0.2.10 identify   # Identität, Inputs, gewähltes Profil
+python scripts/c7k_probe.py --host 192.0.2.10 snapshot   # alle Getter: Parcel-Rohwerte + int32
+python scripts/c7k_probe.py --host 192.0.2.10 diff       # Einstellung am TV ändern, Enter, Delta
+```
+
+Der ADB-Schlüssel wird beim ersten Start unter `~/.config/teleqontrol/adbkey` erzeugt
+(überschreibbar mit `--adb-key`); beim ersten Verbindungsaufbau am TV den Schlüssel bestätigen.
+Die Ausgabe kann Seriennummer und MAC enthalten und sollte vor dem Teilen geschwärzt werden.
+
 ## GitHub-Repository-Einstellungen (Checkliste)
 
 - [ ] **Description** gesetzt (z. B. „Home Assistant integration for TCL Google TV via ADB & Wake-on-LAN“)

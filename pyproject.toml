@@ -12,6 +12,11 @@ license = { text = "MIT" }
 dependencies = []
 
 [project.optional-dependencies]
+# Real ADB access (needed by scripts/c7k_probe.py and the Home Assistant runtime).
+# The protocol core imports adb_shell lazily, so the unit tests do not need it.
+adb = [
+    "adb-shell[async]>=0.4.4",
+]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -40,6 +45,12 @@ known-first-party = ["custom_components"]
 strict = true
 python_version = "3.12"
 warn_unreachable = true
+namespace_packages = true
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["adb_shell.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
