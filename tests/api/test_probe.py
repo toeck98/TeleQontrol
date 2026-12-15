@@ -253,7 +253,33 @@ def test_parser_rejects_invalid_invocations(argv: list[str]) -> None:
 def test_parser_has_no_write_subcommands() -> None:
     parser = probe.build_parser()
     choices = next(a.choices for a in parser._actions if getattr(a, "choices", None))
-    assert sorted(choices) == ["diff", "identify", "snapshot"]
+    assert sorted(choices) == ["diff", "identify", "snapshot", "watch"]
+
+
+async def test_watch_command_logs_initial_and_changes(capsys: pytest.CaptureFixture[str]) -> None:
+    values = {27: 21, 97: 1}
+
+    async def fake_sleep(_interval: float) -> None:
+        values[27] = 5
+
+    client = client_for(tv(values), TCL_MT9653_A14_PROFILE)
+    assert await probe.cmd_watch(client, max_polls=1, sleep=fake_sleep) == 0
+    out = capsys.readouterr().out
+    assert "initial  picture_mode: 21" in out
+    assert "initial  local_dimming: 1" in out
+    assert "picture_mode: 21 -> 5" in out
+
+
+async def test_watch_command_rejects_unknown_setting(capsys: pytest.CaptureFixture[str]) -> None:
+    client = client_for(tv({}), TCL_MT9653_A14_PROFILE)
+    assert await probe.cmd_watch(client, ["does_not_exist"], max_polls=0) == 2
+    assert "unknown setting" in capsys.readouterr().err
+
+
+async def test_watch_command_empty_profile(capsys: pytest.CaptureFixture[str]) -> None:
+    client = client_for(tv({}), GENERIC_ANDROID_TV_PROFILE)
+    assert await probe.cmd_watch(client, max_polls=0) == 0
+    assert "nothing to watch" in capsys.readouterr().out
 
 
 def _patch_client(

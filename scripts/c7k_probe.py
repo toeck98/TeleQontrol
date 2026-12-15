@@ -7,6 +7,8 @@ Subcommands:
 * ``snapshot``  - read every getter of the profile (raw parcel words + decoded int32)
 * ``diff``      - snapshot, wait for you to change one setting on the TV, snapshot
                   again and print only the getters whose value changed
+* ``watch``     - continuously poll selected getters (default: ``picture_mode`` and
+                  ``local_dimming``) and print every live value change until Ctrl+C
 
 The tool only runs shell reads and Binder *getter* transactions; it never writes any
 setting. Use ``diff`` to map unknown enum values (Phase 2): change one setting on the
@@ -26,6 +28,7 @@ import sys
 import types
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -108,10 +111,17 @@ def decode_reading(spec: SettingSpec, raw: str) -> Reading:
     return Reading(*base, words=words, value=value)
 
 
-async def take_snapshot(client: TclTvClient) -> dict[str, Reading]:
-    """Read every getter of the client's profile (reads only)."""
+DEFAULT_WATCH_SETTINGS: tuple[str, ...] = ("picture_mode", "local_dimming")
+
+
+async def take_snapshot(
+    client: TclTvClient, keys: Sequence[str] | None = None
+) -> dict[str, Reading]:
+    """Read every (or selected) getter of the client's profile (reads only)."""
+    target_keys = list(client.profile.settings) if keys is None else list(keys)
     readings: dict[str, Reading] = {}
-    for key, spec in client.profile.settings.items():
+    for key in target_keys:
+        spec = client.profile.settings[key]
         readings[key] = decode_reading(spec, await client.async_read_setting_raw(key))
     return readings
 
@@ -211,6 +221,53 @@ async def cmd_diff(
     return 0
 
 
+async def cmd_watch(
+    client: TclTvClient,
+    keys: Sequence[str] | None = None,
+    *,
+    interval: float = 0.8,
+    max_polls: int | None = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> int:
+    """Continuously poll selected getters and print every value change live."""
+    await client.async_identify()
+    available = client.profile.settings
+    if not available:
+        print(f"Profile {client.profile.profile_id!r} defines no getters; nothing to watch.")
+        return 0
+    selected = list(keys) if keys else [k for k in DEFAULT_WATCH_SETTINGS if k in available]
+    if not selected:
+        selected = list(available)
+    unknown = [k for k in selected if k not in available]
+    if unknown:
+        print(
+            f"error: unknown setting(s) for profile {client.profile.profile_id}: {unknown}",
+            file=sys.stderr,
+        )
+        return 2
+    previous = await take_snapshot(client, selected)
+    print(f"Watching {', '.join(selected)} every {interval:.1f}s (Ctrl+C to stop):")
+    for key in selected:
+        reading = previous[key]
+        print(f"  initial  {key}: {reading.decoded}   (raw: {reading.raw})")
+    polls = 0
+    while max_polls is None or polls < max_polls:
+        await sleep(interval)
+        polls += 1
+        current = await take_snapshot(client, selected)
+        changes = diff_readings(previous, current)
+        if changes:
+            stamp = datetime.now().strftime("%H:%M:%S")
+            for key, old, new in changes:
+                print(
+                    f"  [{stamp}] {key}: {old.decoded} -> {new.decoded}"
+                    f"   (raw: {old.raw} -> {new.raw})",
+                    flush=True,
+                )
+        previous = current
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the argument parser."""
     parser = argparse.ArgumentParser(
@@ -228,17 +285,35 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("identify", help="show identity, inputs and selected profile")
     sub.add_parser("snapshot", help="read all getters of the profile")
     sub.add_parser("diff", help="show which getters change after a manual change on the TV")
+    watch = sub.add_parser(
+        "watch",
+        help="continuously poll settings and print live changes",
+    )
+    watch.add_argument(
+        "settings",
+        nargs="*",
+        help="setting keys to watch (default: picture_mode local_dimming)",
+    )
+    watch.add_argument(
+        "--interval",
+        type=float,
+        default=0.8,
+        help="polling interval in seconds (default: 0.8)",
+    )
     return parser
 
 
 async def _run(args: argparse.Namespace) -> int:
-    commands: dict[str, Callable[[TclTvClient], Awaitable[int]]] = {
-        "identify": cmd_identify,
-        "snapshot": cmd_snapshot,
-        "diff": cmd_diff,
-    }
     async with TclTvClient(args.host, args.port, adb_key_path=args.adb_key) as client:
-        return await commands[args.command](client)
+        if args.command == "identify":
+            return await cmd_identify(client)
+        if args.command == "snapshot":
+            return await cmd_snapshot(client)
+        if args.command == "diff":
+            return await cmd_diff(client)
+        if args.command == "watch":
+            return await cmd_watch(client, args.settings or None, interval=args.interval)
+        raise AssertionError(f"Unhandled command: {args.command}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
