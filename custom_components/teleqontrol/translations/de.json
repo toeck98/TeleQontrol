@@ -80,11 +80,81 @@
     "number": {
       "backlight": {
         "name": "Hintergrundbeleuchtung"
+      },
+      "brightness": {
+        "name": "Helligkeit"
+      },
+      "contrast": {
+        "name": "Kontrast"
+      },
+      "sharpness": {
+        "name": "Schärfe"
       }
     },
     "select": {
       "input_source": {
         "name": "Eingangsquelle"
+      },
+      "color_temperature": {
+        "name": "Farbtemperatur",
+        "state": {
+          "cool": "Kalt",
+          "standard": "Standard",
+          "warm": "Warm",
+          "personal": "Persönlich",
+          "custom_1": "Benutzerdefiniert 1",
+          "cool_1": "Kalt 1",
+          "cool_2": "Kalt 2",
+          "cool_3": "Kalt 3",
+          "cool_4": "Kalt 4",
+          "warm_1": "Warm 1",
+          "warm_2": "Warm 2",
+          "warm_3": "Warm 3",
+          "warm_4": "Warm 4"
+        }
+      },
+      "motion_clarity": {
+        "name": "Bewegungsschärfe",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "mid": "Mittel",
+          "high": "Hoch",
+          "custom": "Benutzerdefiniert",
+          "24p_film": "24p-Film"
+        }
+      }
+    },
+    "sensor": {
+      "hdr_mode": {
+        "name": "HDR-Modus",
+        "state": {
+          "sdr": "SDR",
+          "hdr10": "HDR10",
+          "hdr10_plus": "HDR10+",
+          "hlg": "HLG",
+          "hlg18": "HLG 1.8",
+          "dolby_vision": "Dolby Vision",
+          "hdr10_plus_premium": "HDR10+ Premium",
+          "unknown": "Unbekannt"
+        }
+      },
+      "vrr_refresh_rate": {
+        "name": "VRR-Bildwiederholrate"
+      },
+      "picture_mode": {
+        "name": "Bildmodus"
+      }
+    },
+    "binary_sensor": {
+      "earc": {
+        "name": "eARC"
+      },
+      "vrr": {
+        "name": "VRR"
+      },
+      "allm": {
+        "name": "ALLM"
       }
     },
     "button": {
@@ -111,6 +181,9 @@
     },
     "unknown_source": {
       "message": "Unbekannte Quelle: {source}"
+    },
+    "unknown_option": {
+      "message": "Unbekannte Option: {option}"
     }
   }
 }

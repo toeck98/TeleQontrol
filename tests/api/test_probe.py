@@ -216,7 +216,7 @@ async def test_identify_command(capsys: pytest.CaptureFixture[str]) -> None:
     assert "SN-TEST-1" in out
     assert MAC in out
     assert "tcl_mt9653_a14" in out
-    assert "8 verified" in out
+    assert "11 verified" in out
     assert "com.tcl.tvinput/.TvPassThroughService/HW15" in out
     assert "HDMI 1" in out
 

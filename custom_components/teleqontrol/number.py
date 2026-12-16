@@ -1,4 +1,4 @@
-"""Number platform: panel backlight."""
+"""Number platform: verified, writable picture settings of the TV's profile."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import PERCENTAGE
 
+from .api import SettingKind, SettingSpec
 from .entity import TeleQontrolEntity
 
 if TYPE_CHECKING:
@@ -16,33 +17,39 @@ if TYPE_CHECKING:
     from . import TeleQontrolConfigEntry
     from .coordinator import TeleQontrolCoordinator
 
+_UNITS: dict[str, str] = {"backlight": PERCENTAGE}
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: TeleQontrolConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add the backlight slider if the TV's profile supports writing it."""
+    """Add one slider per verified, writable number setting of the profile."""
     runtime = entry.runtime_data
-    spec = runtime.client.profile.settings.get("backlight")
-    if spec is None or spec.setter_tx is None or not spec.verified:
-        return
-    async_add_entities([TeleQontrolBacklightNumber(runtime.coordinator, runtime.entry_unique_id)])
+    async_add_entities(
+        TeleQontrolSettingNumber(runtime.coordinator, runtime.entry_unique_id, spec)
+        for spec in runtime.client.profile.verified_settings()
+        if spec.kind is SettingKind.NUMBER and spec.setter_tx is not None
+    )
 
 
-class TeleQontrolBacklightNumber(TeleQontrolEntity, NumberEntity):
-    """Backlight level of the panel in percent."""
+class TeleQontrolSettingNumber(TeleQontrolEntity, NumberEntity):
+    """A verified 0..100 style setting (backlight, brightness, contrast, sharpness)."""
 
-    _attr_translation_key = "backlight"
-    _attr_native_min_value = 0
-    _attr_native_max_value = 100
     _attr_native_step = 1
-    _attr_native_unit_of_measurement = PERCENTAGE
     _attr_mode = NumberMode.SLIDER
 
-    def __init__(self, coordinator: TeleQontrolCoordinator, unique_id: str) -> None:
-        """Create the backlight number."""
-        super().__init__(coordinator, unique_id, "backlight")
+    def __init__(
+        self, coordinator: TeleQontrolCoordinator, unique_id: str, spec: SettingSpec
+    ) -> None:
+        """Create the number entity of ``spec``."""
+        super().__init__(coordinator, unique_id, spec.key)
+        self._key = spec.key
+        self._attr_translation_key = spec.key
+        self._attr_native_min_value = spec.min_value if spec.min_value is not None else 0
+        self._attr_native_max_value = spec.max_value if spec.max_value is not None else 100
+        self._attr_native_unit_of_measurement = _UNITS.get(spec.key)
 
     @property
     def available(self) -> bool:
@@ -51,10 +58,12 @@ class TeleQontrolBacklightNumber(TeleQontrolEntity, NumberEntity):
 
     @property
     def native_value(self) -> float | None:
-        """Current backlight level."""
-        backlight: int | None = self.coordinator.data.backlight
-        return backlight
+        """Current value, ``None`` while unknown (standby, failed read)."""
+        if not self.is_awake:
+            return None
+        value = self.coordinator.data.settings.get(self._key)
+        return None if value is None else int(value)
 
     async def async_set_native_value(self, value: float) -> None:
-        """Set the backlight level."""
-        await self.coordinator.async_set_backlight(round(value))
+        """Write the value."""
+        await self.coordinator.async_set_setting(self._key, round(value))

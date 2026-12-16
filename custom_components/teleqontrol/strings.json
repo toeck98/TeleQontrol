@@ -80,11 +80,81 @@
     "number": {
       "backlight": {
         "name": "Backlight"
+      },
+      "brightness": {
+        "name": "Brightness"
+      },
+      "contrast": {
+        "name": "Contrast"
+      },
+      "sharpness": {
+        "name": "Sharpness"
       }
     },
     "select": {
       "input_source": {
         "name": "Input source"
+      },
+      "color_temperature": {
+        "name": "Color temperature",
+        "state": {
+          "cool": "Cool",
+          "standard": "Standard",
+          "warm": "Warm",
+          "personal": "Personal",
+          "custom_1": "Custom 1",
+          "cool_1": "Cool 1",
+          "cool_2": "Cool 2",
+          "cool_3": "Cool 3",
+          "cool_4": "Cool 4",
+          "warm_1": "Warm 1",
+          "warm_2": "Warm 2",
+          "warm_3": "Warm 3",
+          "warm_4": "Warm 4"
+        }
+      },
+      "motion_clarity": {
+        "name": "Motion clarity",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "mid": "Medium",
+          "high": "High",
+          "custom": "Custom",
+          "24p_film": "24p film"
+        }
+      }
+    },
+    "sensor": {
+      "hdr_mode": {
+        "name": "HDR mode",
+        "state": {
+          "sdr": "SDR",
+          "hdr10": "HDR10",
+          "hdr10_plus": "HDR10+",
+          "hlg": "HLG",
+          "hlg18": "HLG 1.8",
+          "dolby_vision": "Dolby Vision",
+          "hdr10_plus_premium": "HDR10+ Premium",
+          "unknown": "Unknown"
+        }
+      },
+      "vrr_refresh_rate": {
+        "name": "VRR refresh rate"
+      },
+      "picture_mode": {
+        "name": "Picture mode"
+      }
+    },
+    "binary_sensor": {
+      "earc": {
+        "name": "eARC"
+      },
+      "vrr": {
+        "name": "VRR"
+      },
+      "allm": {
+        "name": "ALLM"
       }
     },
     "button": {
@@ -111,6 +181,9 @@
     },
     "unknown_source": {
       "message": "Unknown source: {source}"
+    },
+    "unknown_option": {
+      "message": "Unknown option: {option}"
     }
   }
 }

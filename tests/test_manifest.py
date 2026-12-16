@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from custom_components.teleqontrol import DOMAIN, const
+from custom_components.teleqontrol.api import TCL_MT9653_A14_PROFILE
 
 ROOT = Path(__file__).resolve().parent.parent
 INTEGRATION = ROOT / "custom_components" / "teleqontrol"
@@ -131,7 +132,14 @@ def test_config_and_option_constants() -> None:
 
 
 def test_platforms_exist_as_modules() -> None:
-    assert const.PLATFORMS == ("media_player", "number", "select", "button")
+    assert const.PLATFORMS == (
+        "media_player",
+        "number",
+        "select",
+        "sensor",
+        "binary_sensor",
+        "button",
+    )
     for platform in const.PLATFORMS:
         assert (INTEGRATION / f"{platform}.py").is_file(), platform
 
@@ -188,6 +196,22 @@ def test_german_translation_is_really_translated() -> None:
         "config.step.reconfigure.data.host",
         "config.step.reconfigure.data.port",
         "entity.button.wake_on_lan.name",
+        "entity.binary_sensor.earc.name",
+        "entity.binary_sensor.vrr.name",
+        "entity.binary_sensor.allm.name",
+        "entity.select.color_temperature.state.standard",
+        "entity.select.color_temperature.state.warm",
+        "entity.select.color_temperature.state.warm_1",
+        "entity.select.color_temperature.state.warm_2",
+        "entity.select.color_temperature.state.warm_3",
+        "entity.select.color_temperature.state.warm_4",
+        "entity.sensor.hdr_mode.state.sdr",
+        "entity.sensor.hdr_mode.state.hdr10",
+        "entity.sensor.hdr_mode.state.hdr10_plus",
+        "entity.sensor.hdr_mode.state.hlg",
+        "entity.sensor.hdr_mode.state.hlg18",
+        "entity.sensor.hdr_mode.state.dolby_vision",
+        "entity.sensor.hdr_mode.state.hdr10_plus_premium",
     }
 
 
@@ -217,6 +241,14 @@ def test_every_translation_key_used_in_code_exists() -> None:
     used: set[str] = set()
     for source in INTEGRATION.glob("*.py"):
         used |= set(re.findall(r'translation_key\s*=\s*"(\w+)"', source.read_text("utf-8")))
+    # Setting-driven entities take their translation key from the profile setting key
+    # (number/select) or from ``const.BINARY_SENSOR_TRANSLATION_KEYS`` (binary sensors).
+    used |= {
+        spec.key
+        for spec in TCL_MT9653_A14_PROFILE.verified_settings()
+        if spec.setter_tx is not None
+    }
+    used |= set(const.BINARY_SENSOR_TRANSLATION_KEYS.values())
     assert used, "the scan must find the translation keys"
     assert used <= exceptions | entities, used - (exceptions | entities)
     assert exceptions <= used, "unused exception translations"

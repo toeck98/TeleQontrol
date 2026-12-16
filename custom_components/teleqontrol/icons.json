@@ -3,11 +3,48 @@
     "number": {
       "backlight": {
         "default": "mdi:brightness-6"
+      },
+      "brightness": {
+        "default": "mdi:brightness-5"
+      },
+      "contrast": {
+        "default": "mdi:contrast-circle"
+      },
+      "sharpness": {
+        "default": "mdi:image-filter-center-focus"
       }
     },
     "select": {
       "input_source": {
         "default": "mdi:video-input-hdmi"
+      },
+      "color_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "motion_clarity": {
+        "default": "mdi:motion-play-outline"
+      }
+    },
+    "sensor": {
+      "hdr_mode": {
+        "default": "mdi:hdr"
+      },
+      "vrr_refresh_rate": {
+        "default": "mdi:sync"
+      },
+      "picture_mode": {
+        "default": "mdi:television-ambient-light"
+      }
+    },
+    "binary_sensor": {
+      "earc": {
+        "default": "mdi:audio-video"
+      },
+      "vrr": {
+        "default": "mdi:sync"
+      },
+      "allm": {
+        "default": "mdi:gamepad-variant-outline"
       }
     },
     "button": {

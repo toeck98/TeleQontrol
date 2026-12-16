@@ -57,6 +57,7 @@ ignore_missing_imports = true
 # therefore ``Any`` for mypy and subclassing them must be allowed.
 [[tool.mypy.overrides]]
 module = [
+    "custom_components.teleqontrol.binary_sensor",
     "custom_components.teleqontrol.button",
     "custom_components.teleqontrol.config_flow",
     "custom_components.teleqontrol.coordinator",
@@ -64,6 +65,7 @@ module = [
     "custom_components.teleqontrol.media_player",
     "custom_components.teleqontrol.number",
     "custom_components.teleqontrol.select",
+    "custom_components.teleqontrol.sensor",
 ]
 disallow_subclassing_any = false
 

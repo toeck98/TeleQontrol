@@ -204,12 +204,24 @@ async def test_poll_only_includes_verified_getters() -> None:
     transport = FakeTransport()
     await make_client(transport).async_poll_state()
     command = transport.commands[0]
-    for tx in ("101", "30", "32", "36", "54", "77", "172", "147"):
+    for tx in ("101", "30", "32", "36", "54", "77", "27", "125", "127", "172", "147"):
         assert re.search(rf"service call tcl_tv_display {tx}\b", command)
     assert "service call hdmi_control 10001" in command
-    # Unverified getters (e.g. picture_mode TX 27, night_mode) are not polled.
-    assert "service call tcl_tv_display 27" not in command
+    # Unverified getters (e.g. local_dimming TX 97, night_mode) are not polled.
+    assert "service call tcl_tv_display 97" not in command
     assert "service call hdmi_control 10017" not in command
+
+
+async def test_poll_decodes_read_only_gaming_and_picture_settings() -> None:
+    sections = {"picture_mode": 21, "vrr_mode": 1, "allm_mode": 0}
+    output = poll_output("Awake", 20) + "".join(
+        f"@@TQ:set_{key}@@\n{parcel(value)}\n" for key, value in sections.items()
+    )
+    transport = FakeTransport(handler_for({"mWakefulness": output}))
+    state = await make_client(transport).async_poll_state()
+    assert state.settings["picture_mode"] == 21
+    assert state.settings["vrr_mode"] is True
+    assert state.settings["allm_mode"] is False
 
 
 async def test_poll_reads_input_audio_and_vrr() -> None:
@@ -804,8 +816,14 @@ async def test_get_setting_backlight() -> None:
 
 async def test_get_setting_allows_reading_unverified_settings() -> None:
     transport = FakeTransport(lambda command: parcel(1))
-    value = await make_client(transport).async_get_setting("allm_mode")
-    assert value is True
+    value = await make_client(transport).async_get_setting("local_dimming")
+    assert value == 1
+    assert transport.commands == ["service call tcl_tv_display 97"]
+
+
+async def test_get_setting_decodes_verified_boolean() -> None:
+    transport = FakeTransport(lambda command: parcel(1))
+    assert await make_client(transport).async_get_setting("allm_mode") is True
     assert transport.commands == ["service call tcl_tv_display 127 i32 0"]
 
 
@@ -841,20 +859,20 @@ async def test_unverified_write_with_explicit_opt_in() -> None:
 async def test_bool_setting_is_encoded_as_int() -> None:
     transport = FakeTransport(lambda command: parcel(1))
     client = make_client(transport)
-    await client.async_set_setting("allm_mode", True, allow_unverified=True)
-    await client.async_set_setting("allm_mode", False, allow_unverified=True)
-    await client.async_set_setting("allm_mode", 1, allow_unverified=True)
+    await client.async_set_setting("night_mode", True, allow_unverified=True)
+    await client.async_set_setting("night_mode", False, allow_unverified=True)
+    await client.async_set_setting("night_mode", 1, allow_unverified=True)
     assert transport.commands == [
-        "service call tcl_tv_display 126 i32 0 i32 1 i32 0",
-        "service call tcl_tv_display 126 i32 0 i32 0 i32 0",
-        "service call tcl_tv_display 126 i32 0 i32 1 i32 0",
+        "service call hdmi_control 10016 i32 1",
+        "service call hdmi_control 10016 i32 0",
+        "service call hdmi_control 10016 i32 1",
     ]
 
 
 async def test_bool_setting_rejects_other_integers() -> None:
     client = make_client(FakeTransport(lambda command: parcel(1)))
     with pytest.raises(ValueError, match="boolean"):
-        await client.async_set_setting("allm_mode", 2, allow_unverified=True)
+        await client.async_set_setting("night_mode", 2, allow_unverified=True)
 
 
 async def test_number_setting_rejects_bool() -> None:
@@ -863,10 +881,13 @@ async def test_number_setting_rejects_bool() -> None:
         await client.async_set_setting("brightness", True, allow_unverified=True)
 
 
-async def test_read_only_setting_cannot_be_written() -> None:
+@pytest.mark.parametrize(
+    "key", ["earc_status", "hdr_mode", "picture_mode", "vrr_mode", "allm_mode"]
+)
+async def test_read_only_setting_cannot_be_written(key: str) -> None:
     transport = FakeTransport(lambda command: parcel(1))
     with pytest.raises(UnsupportedFeatureError, match="read-only"):
-        await make_client(transport).async_set_setting("earc_status", 1, allow_unverified=True)
+        await make_client(transport).async_set_setting(key, 1, allow_unverified=True)
     assert transport.commands == []
 
 

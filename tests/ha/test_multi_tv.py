@@ -8,12 +8,14 @@ from typing import Any
 import pytest
 
 from custom_components.teleqontrol.api import PowerState, TeleQontrolError
-from custom_components.teleqontrol.const import DOMAIN
+from custom_components.teleqontrol.const import CONF_CLIENT_TYPE, CONF_HARDWARE, DOMAIN
 from tests.ha import ha_stub
 from tests.ha.fake_tv import FakeTv, Fleet, make_mac
 from tests.ha.helpers import HOST_1, HOST_2, make_entry, setup_entry
 
-PLATFORMS = ("media_player", "number", "select", "button")
+PLATFORMS = ("media_player", "number", "select", "sensor", "binary_sensor", "button")
+C7K_ENTITY_COUNT = 1 + 4 + 3 + 3 + 3 + 2
+"""media_player + numbers + selects + sensors + binary sensors + buttons of one C7K."""
 
 
 class TwoTvs:
@@ -97,7 +99,7 @@ async def test_devices_and_unique_ids_are_separate(two_tvs: TwoTvs) -> None:
     for entry in (two_tvs.entry1, two_tvs.entry2):
         for platform in PLATFORMS:
             ids.extend(e.unique_id for e in hass.entities(entry, platform))
-    assert len(ids) == len(set(ids)) == 10
+    assert len(ids) == len(set(ids)) == 2 * C7K_ENTITY_COUNT
     assert all(i.startswith(("SN-A_", "SN-B_")) for i in ids)
 
 
@@ -109,6 +111,59 @@ async def test_commands_only_reach_their_own_tv(two_tvs: TwoTvs) -> None:
     assert two_tvs.tv1.volume == 35
     assert two_tvs.tv2.transport.commands == []
     assert two_tvs.tv2.backlight == 50
+
+
+async def test_picture_commands_only_reach_their_own_tv(two_tvs: TwoTvs) -> None:
+    c1 = two_tvs.entry1.runtime_data.coordinator
+    await c1.async_set_setting("brightness", 77)
+    await c1.async_set_setting("color_temperature", 2)
+    assert two_tvs.tv1.picture["brightness"] == 77
+    assert two_tvs.tv1.picture["color_temperature"] == 2
+    assert two_tvs.tv2.transport.commands == []
+    assert two_tvs.tv2.picture["brightness"] == 50
+    assert two_tvs.tv2.picture["color_temperature"] == 1
+
+
+async def test_generic_tv_only_gets_the_base_entities(hass: Any, fleet: Fleet) -> None:
+    """TV 1 (C7K profile) gets every picture/diagnostic entity, TV 2 (generic) none."""
+    fleet.add(HOST_1, serial="SN-A", mac=make_mac(1))
+    fleet.add(HOST_2, serial="SN-B", mac=make_mac(2))
+    c7k = make_entry(HOST_1, unique_id="SN-A", mac=make_mac(1), title="Living Room")
+    generic = make_entry(
+        HOST_2,
+        unique_id="SN-B",
+        mac=make_mac(2),
+        title="Bedroom",
+        **{CONF_CLIENT_TYPE: "SOME-OTHER-TV", CONF_HARDWARE: "other"},
+    )
+    assert await setup_entry(hass, c7k)
+    assert await setup_entry(hass, generic)
+
+    assert c7k.runtime_data.client.profile.profile_id == "tcl_mt9653_a14"
+    assert generic.runtime_data.client.profile.profile_id == "generic_android_tv"
+
+    counts = {
+        platform: (len(hass.entities(c7k, platform)), len(hass.entities(generic, platform)))
+        for platform in PLATFORMS
+    }
+    assert counts == {
+        "media_player": (1, 1),
+        "number": (4, 0),
+        "select": (3, 1),
+        "sensor": (3, 0),
+        "binary_sensor": (3, 0),
+        "button": (2, 2),
+    }
+    generic_ids = {e.unique_id for p in PLATFORMS for e in hass.entities(generic, p)}
+    assert generic_ids == {
+        "SN-B_media_player",
+        "SN-B_input_source",
+        "SN-B_wake_on_lan",
+        "SN-B_refresh",
+    }
+    # The generic TV never reads (or writes) any Binder setting.
+    assert not any("service call" in c for c in fleet.tvs[HOST_2].transport.commands)
+    assert generic.runtime_data.coordinator.data.settings == {}
 
 
 async def test_waking_one_tv_does_not_disturb_the_other(two_tvs: TwoTvs, fleet: Fleet) -> None:

@@ -125,8 +125,13 @@ Live gelesene Getter: Brightness `50`, Contrast `100`, Sharpness `10` (je `getX(
 | `standard` | `dynamic` | `movie` | `sport` | `game` | `pc` | `intelligent` | `imax` | `filmmaker` |
 
 Der Setter (TX 26, `setPictureMode(I, I, I, I) -> Z`) wurde noch **nicht** per Schreibtest
-verifiziert; `picture_mode` bleibt deshalb `verified=False` (Schreibzugriffe blockiert, die
-Enum-Map ist im Profil hinterlegt).
+verifiziert; `picture_mode` ist deshalb im Profil `verified=True` **ohne Setter**
+(`setter_tx=None`): der Getter wird gepollt und in HA als Diagnose-Sensor angezeigt, Schreibzugriffe
+sind nicht möglich. Sobald der Setter write-verifiziert ist, wird `setter_tx=26` ergänzt.
+
+`VrrMode` (TX 125) und `AllmMode` (TX 127) (`getX(I) -> I`): beim Umschalten des GameMode live als
+echte 0/1-Booleans verifiziert (1 ↔ 0). Im Profil `verified=True` mit `setter_tx=None`
+(Read-Only, Diagnose-Binary-Sensoren in HA); die Setter (TX 124 / 126) sind noch ungetestet.
 
 `LocalDimming` (TX 97, `getLocalDimming() -> I`): beim Wechsel des Bildmodus wurde live ein
 Wechsel zwischen den Werten **1** und **3** beobachtet – `1` bei *Spiel*/*PC*, `3` bei

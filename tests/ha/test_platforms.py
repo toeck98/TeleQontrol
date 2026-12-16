@@ -16,6 +16,7 @@ from homeassistant.components.media_player import (
     MediaPlayerEntityFeature,
 )
 from homeassistant.components.number import NumberMode
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.helpers.entity import EntityCategory
 
 import custom_components.teleqontrol.api.client as client_module
@@ -35,6 +36,11 @@ from custom_components.teleqontrol.api import (
     TeleQontrolError,
     TvAuthError,
     TvUnreachableError,
+)
+from custom_components.teleqontrol.api.profiles.mt9653_a14 import (
+    COLOR_TEMPERATURES,
+    HDR_MODES,
+    MOTION_CLARITY_MODES,
 )
 from custom_components.teleqontrol.const import (
     CONF_ADB_KEY_PATH,
@@ -368,6 +374,8 @@ async def test_no_backlight_number_for_unknown_models(hass: Any, fleet: Fleet) -
     assert env.entities("number") == []
     assert len(env.entities("media_player")) == 1
     assert len(env.entities("select")) == 1
+    assert env.entities("sensor") == []
+    assert env.entities("binary_sensor") == []
     assert len(env.entities("button")) == 2
 
 
@@ -642,3 +650,208 @@ def test_ensure_key_pair_is_idempotent(tmp_path: Path, keygen: KeygenRecorder) -
     ensure_key_pair(private)
     ensure_key_pair(private)
     assert keygen.paths == [str(private)]
+
+
+# ------------------------------------------------- profile driven picture entities
+
+
+def find(env: Env, platform: str, key: str) -> Any:
+    unique_id = f"SN-TEST-0001_{key}"
+    return next(e for e in env.entities(platform) if e.unique_id == unique_id)
+
+
+async def refresh(env: Env) -> None:
+    await env.coordinator.async_refresh()
+
+
+async def test_c7k_creates_all_profile_driven_entities(env: Env) -> None:
+    def ids(platform: str) -> list[str]:
+        return [e.unique_id.removeprefix("SN-TEST-0001_") for e in env.entities(platform)]
+
+    assert ids("number") == ["backlight", "brightness", "contrast", "sharpness"]
+    assert ids("select") == ["input_source", "color_temperature", "motion_clarity"]
+    assert ids("sensor") == ["hdr_mode", "vrr_refresh_rate", "picture_mode"]
+    assert ids("binary_sensor") == ["vrr_mode", "allm_mode", "earc_status"]
+    # Read-only settings never become writable entities.
+    assert "picture_mode" not in ids("select")
+    assert "vrr_mode" not in ids("number") + ids("select")
+
+
+@pytest.mark.parametrize(
+    ("key", "initial"), [("brightness", 50), ("contrast", 100), ("sharpness", 10)]
+)
+async def test_picture_number_entities(env: Env, key: str, initial: int) -> None:
+    number = find(env, "number", key)
+    assert number.translation_key == key
+    assert (number.native_min_value, number.native_max_value, number.native_step) == (0, 100, 1)
+    assert number.native_unit_of_measurement is None
+    assert number.mode is NumberMode.SLIDER
+    assert number.available is True
+    assert number.native_value == initial
+
+    await number.async_set_native_value(70.4)
+    assert env.tv.picture[key] == 70
+    assert number.native_value == 70
+    assert env.coordinator.data.settings[key] == 70
+    assert env.coordinator.data.backlight == 50, "only the backlight setting mirrors .backlight"
+
+
+async def test_picture_numbers_in_standby_and_without_value(env: Env) -> None:
+    number = find(env, "number", "contrast")
+    env.coordinator.data.settings.pop("contrast")
+    assert number.native_value is None
+    env.tv.awake = False
+    await refresh(env)
+    assert number.available is False
+    assert number.native_value is None
+
+
+async def test_setting_select_entities(env: Env) -> None:
+    temperature = find(env, "select", "color_temperature")
+    assert temperature.translation_key == "color_temperature"
+    assert temperature.options == list(COLOR_TEMPERATURES.values())
+    assert temperature.current_option == "standard"
+    assert temperature.available is True
+
+    await temperature.async_select_option("warm")
+    assert env.tv.picture["color_temperature"] == 2
+    assert temperature.current_option == "warm"
+
+    clarity = find(env, "select", "motion_clarity")
+    assert clarity.translation_key == "motion_clarity"
+    assert clarity.options == list(MOTION_CLARITY_MODES.values())
+    assert clarity.current_option == "off"
+    await clarity.async_select_option("24p_film")
+    assert env.tv.picture["motion_clarity"] == 5
+    assert clarity.current_option == "24p_film"
+
+
+async def test_setting_select_rejects_unknown_options(env: Env) -> None:
+    temperature = find(env, "select", "color_temperature")
+    with pytest.raises(ha_stub.ServiceValidationError) as err:
+        await temperature.async_select_option("ultraviolet")
+    assert err.value.translation_key == "unknown_option"
+    assert env.tv.picture["color_temperature"] == 1
+
+
+async def test_setting_select_unknown_values_and_standby(env: Env) -> None:
+    temperature = find(env, "select", "color_temperature")
+    env.tv.picture["color_temperature"] = 99  # not in the enum map
+    await refresh(env)
+    assert temperature.current_option is None
+    env.coordinator.data.settings.pop("color_temperature")
+    assert temperature.current_option is None
+    env.tv.awake = False
+    await refresh(env)
+    assert temperature.available is False
+    assert temperature.current_option is None
+
+
+async def test_setting_select_write_fails_cleanly_when_the_tv_is_off(env: Env) -> None:
+    await go_deep_standby(env)
+    with pytest.raises(ha_stub.HomeAssistantError) as err:
+        await find(env, "select", "motion_clarity").async_select_option("high")
+    assert err.value.translation_key == "tv_unreachable"
+
+
+async def test_hdr_mode_sensor(env: Env) -> None:
+    sensor = find(env, "sensor", "hdr_mode")
+    assert sensor.translation_key == "hdr_mode"
+    assert sensor.device_class is SensorDeviceClass.ENUM
+    assert sensor.entity_category is EntityCategory.DIAGNOSTIC
+    assert sensor.options == list(HDR_MODES.values())
+    assert sensor.native_value == "hdr10"
+
+    env.tv.picture["hdr_mode"] = 5
+    await refresh(env)
+    assert sensor.native_value == "dolby_vision"
+    env.tv.picture["hdr_mode"] = 42  # unknown ID: must not become an invalid enum state
+    await refresh(env)
+    assert sensor.native_value is None
+    env.coordinator.data.settings.pop("hdr_mode")
+    assert sensor.native_value is None
+
+
+async def test_vrr_refresh_rate_sensor(env: Env) -> None:
+    sensor = find(env, "sensor", "vrr_refresh_rate")
+    assert sensor.translation_key == "vrr_refresh_rate"
+    assert sensor.device_class is SensorDeviceClass.FREQUENCY
+    assert sensor.entity_category is EntityCategory.DIAGNOSTIC
+    assert sensor.native_unit_of_measurement == "Hz"
+    assert sensor.state_class is SensorStateClass.MEASUREMENT
+    assert sensor.suggested_display_precision == 0
+    assert sensor.native_value == 120.0
+
+    env.tv.vrr_refresh_rate = 60.0
+    await refresh(env)
+    assert sensor.native_value == 60.0
+
+
+async def test_picture_mode_sensor(env: Env) -> None:
+    sensor = find(env, "sensor", "picture_mode")
+    assert sensor.translation_key == "picture_mode"
+    assert sensor.entity_category is EntityCategory.DIAGNOSTIC
+    assert sensor.device_class is None, "SDR IDs are unmapped, so it cannot be an enum sensor"
+    assert sensor.native_value == "game"
+
+    env.tv.picture["picture_mode"] = 29
+    await refresh(env)
+    assert sensor.native_value == "filmmaker"
+    env.tv.picture["picture_mode"] = 3  # unmapped (SDR) ID
+    await refresh(env)
+    assert sensor.native_value == "mode_3"
+    env.coordinator.data.settings.pop("picture_mode")
+    assert sensor.native_value is None
+
+
+async def test_diagnostic_sensors_are_empty_in_standby(env: Env) -> None:
+    env.tv.awake = False
+    await refresh(env)
+    for key in ("hdr_mode", "vrr_refresh_rate", "picture_mode"):
+        assert find(env, "sensor", key).native_value is None
+    for key in ("earc_status", "vrr_mode", "allm_mode"):
+        assert find(env, "binary_sensor", key).is_on is None
+
+
+async def test_vrr_refresh_rate_sensor_without_reading(env: Env) -> None:
+    env.coordinator.async_set_updated_data(
+        dataclasses.replace(env.coordinator.data, vrr_refresh_rate=None)
+    )
+    assert find(env, "sensor", "vrr_refresh_rate").native_value is None
+
+
+@pytest.mark.parametrize(
+    ("key", "translation_key", "initial"),
+    [("earc_status", "earc", False), ("vrr_mode", "vrr", True), ("allm_mode", "allm", True)],
+)
+async def test_binary_sensors(env: Env, key: str, translation_key: str, initial: bool) -> None:
+    sensor = find(env, "binary_sensor", key)
+    assert sensor.translation_key == translation_key
+    assert sensor.entity_category is EntityCategory.DIAGNOSTIC
+    assert sensor.is_on is initial
+
+    env.tv.picture[key] = int(not initial)
+    await refresh(env)
+    assert sensor.is_on is (not initial)
+    env.coordinator.data.settings.pop(key)
+    assert sensor.is_on is None
+
+
+async def test_read_only_settings_are_never_written(env: Env) -> None:
+    commands_before = len(env.tv.transport.commands)
+    for key in ("vrr_mode", "allm_mode", "picture_mode", "hdr_mode", "earc_status"):
+        with pytest.raises(ha_stub.HomeAssistantError) as err:
+            await env.coordinator.async_set_setting(key, 1)
+        assert err.value.translation_key == "command_failed"
+    assert env.tv.transport.commands[commands_before:] == []
+
+
+async def test_set_setting_updates_state_optimistically(env: Env, monkeypatch: Any) -> None:
+    refreshes = AsyncMock()
+    monkeypatch.setattr(env.coordinator, "async_request_refresh", refreshes)
+    await env.coordinator.async_set_setting("sharpness", 33)
+    assert env.coordinator.data.settings["sharpness"] == 33
+    await env.coordinator.async_set_setting("backlight", 12)
+    assert env.coordinator.data.backlight == 12
+    assert env.coordinator.data.settings["backlight"] == 12
+    assert refreshes.await_count == 2
