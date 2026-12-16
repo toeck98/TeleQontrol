@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.5](https://github.com/toeck98/TeleQontrol/compare/v0.1.4...v0.1.5) (2026-12-16)
+
+
+### Features
+
+* add active HDMI signal binary sensor from dumpsys tv_input ([0c093f1](https://github.com/toeck98/TeleQontrol/commit/0c093f1d322c25c65b4eeca7b277500b0eab3e72))
+* add active HDMI signal binary sensor from dumpsys tv_input ([d56779f](https://github.com/toeck98/TeleQontrol/commit/d56779f4f062bff2716146709fbe11037f4f2bef))
+
 ## [0.1.4](https://github.com/toeck98/TeleQontrol/compare/v0.1.3...v0.1.4) (2026-12-16)
 
 
