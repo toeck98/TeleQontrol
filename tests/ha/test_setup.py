@@ -53,7 +53,7 @@ PLATFORM_COUNTS = {
     "number": 4,
     "select": 4,
     "sensor": 2,
-    "binary_sensor": 1,
+    "binary_sensor": 2,
     "switch": 2,
     "button": 2,
 }

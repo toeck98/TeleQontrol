@@ -46,6 +46,7 @@ class TclTvState:
     wakefulness: str | None = None
     backlight: int | None = None
     active_input: str | None = None
+    input_signal: bool | None = None
     volume: int | None = None
     is_muted: bool | None = None
     vrr_refresh_rate: float | None = None

@@ -92,6 +92,7 @@ async def test_structure_profile_and_state_of_a_c7k(hass: Any, fleet: Fleet) -> 
         "wakefulness",
         "backlight",
         "active_input",
+        "input_signal",
         "volume",
         "is_muted",
         "vrr_refresh_rate",

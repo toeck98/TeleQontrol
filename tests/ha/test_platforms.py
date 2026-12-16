@@ -673,7 +673,7 @@ async def test_c7k_creates_all_profile_driven_entities(env: Env) -> None:
     assert ids("number") == ["backlight", "brightness", "contrast", "sharpness"]
     assert ids("select") == ["input_source", "picture_mode", "color_temperature", "motion_clarity"]
     assert ids("sensor") == ["hdr_mode", "vrr_refresh_rate"]
-    assert ids("binary_sensor") == ["earc_status"]
+    assert ids("binary_sensor") == ["earc_status", "hdmi_signal"]
     assert ids("switch") == ["vrr_mode", "allm_mode"]
     # No duplicates: writable settings never remain as read-only diagnostics.
     assert "picture_mode" not in ids("sensor")
@@ -853,6 +853,21 @@ async def test_binary_sensors(env: Env, key: str, translation_key: str, initial:
     await refresh(env)
     assert sensor.is_on is (not initial)
     env.coordinator.data.settings.pop(key)
+    assert sensor.is_on is None
+
+
+async def test_hdmi_signal_binary_sensor(env: Env) -> None:
+    sensor = find(env, "binary_sensor", "hdmi_signal")
+    assert sensor.translation_key == "hdmi_signal"
+    assert sensor.device_class == ha_stub.BinarySensorDeviceClass.CONNECTIVITY
+    assert sensor.is_on is True
+
+    env.tv.input_signal = False
+    await refresh(env)
+    assert sensor.is_on is False
+
+    env.tv.awake = False
+    await refresh(env)
     assert sensor.is_on is None
 
 

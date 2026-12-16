@@ -160,6 +160,9 @@
     "binary_sensor": {
       "earc": {
         "name": "eARC"
+      },
+      "hdmi_signal": {
+        "name": "HDMI-Signal"
       }
     },
     "switch": {
