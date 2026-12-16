@@ -1,0 +1,22 @@
+{
+  "entity": {
+    "number": {
+      "backlight": {
+        "default": "mdi:brightness-6"
+      }
+    },
+    "select": {
+      "input_source": {
+        "default": "mdi:video-input-hdmi"
+      }
+    },
+    "button": {
+      "wake_on_lan": {
+        "default": "mdi:lan-connect"
+      },
+      "refresh": {
+        "default": "mdi:refresh"
+      }
+    }
+  }
+}

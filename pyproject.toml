@@ -23,6 +23,7 @@ dev = [
     "pytest-cov>=6.0",
     "ruff>=0.8",
     "mypy>=1.13",
+    "voluptuous>=0.15",
 ]
 
 [tool.setuptools.packages.find]
@@ -36,7 +37,7 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "RUF", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]
+"tests/*" = ["S101", "ASYNC240"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["custom_components"]
@@ -49,8 +50,22 @@ namespace_packages = true
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
-module = ["adb_shell.*"]
+module = ["adb_shell.*", "homeassistant.*", "voluptuous.*"]
 ignore_missing_imports = true
+
+# Home Assistant is not a dev dependency (it is far too heavy for CI); its classes are
+# therefore ``Any`` for mypy and subclassing them must be allowed.
+[[tool.mypy.overrides]]
+module = [
+    "custom_components.teleqontrol.button",
+    "custom_components.teleqontrol.config_flow",
+    "custom_components.teleqontrol.coordinator",
+    "custom_components.teleqontrol.entity",
+    "custom_components.teleqontrol.media_player",
+    "custom_components.teleqontrol.number",
+    "custom_components.teleqontrol.select",
+]
+disallow_subclassing_any = false
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -117,8 +117,24 @@ Live gelesene Getter: Brightness `50`, Contrast `100`, Sharpness `10` (je `getX(
 |---|---|---|---|---|---|
 | `off` | `low` | `mid` | `high` | `custom` | `24p_film` |
 
-Noch **nicht** verifiziert: `picture_mode` (TX 27/26) und `local_dimming` (TX 97/96) – Getter
-funktionieren, aber nicht alle Preset-IDs sind gemappt (offen: Fernbedienungs-Diff-Runde).
+`PictureMode` (TX 27, `getPictureMode() -> I`) – **Getter-Enum-Map live am C7K verifiziert**
+(HDR10-Inhalt; die verfügbaren Presets hängen vom aktiven HDR-Format ab):
+
+| 16 | 17 | 19 | 20 | 21 | 24 | 26 | 27 | 29 |
+|---|---|---|---|---|---|---|---|---|
+| `standard` | `dynamic` | `movie` | `sport` | `game` | `pc` | `intelligent` | `imax` | `filmmaker` |
+
+Der Setter (TX 26, `setPictureMode(I, I, I, I) -> Z`) wurde noch **nicht** per Schreibtest
+verifiziert; `picture_mode` bleibt deshalb `verified=False` (Schreibzugriffe blockiert, die
+Enum-Map ist im Profil hinterlegt).
+
+`LocalDimming` (TX 97, `getLocalDimming() -> I`): beim Wechsel des Bildmodus wurde live ein
+Wechsel zwischen den Werten **1** und **3** beobachtet – `1` bei *Spiel*/*PC*, `3` bei
+*Kino*/*Filmmaker*/*Standard*. Eine Namenszuordnung der Werte steht noch aus, daher gibt es
+noch keine Enum-Map; der Setter (TX 96) ist unverifiziert.
+
+Noch **nicht** verifiziert: der Setter von `picture_mode` (TX 26) und `local_dimming` (TX 96)
+sowie die Namen der `local_dimming`-Werte.
 
 **VRR-Refresh-Rate (`TX 147`, `getVrrRefreshRate() -> F`):** liefert die Bitfolge eines float32.
 ```bash
@@ -131,7 +147,7 @@ Geparst mit `parse_parcel_float32` (`struct.unpack('<f', struct.pack('<I', word)
 
 | Einstellung | Getter TX | Setter TX | Setter-Signatur |
 |---|---|---|---|
-| Picture Mode | `27` (`getPictureMode() -> I`) | `26` | `setPictureMode(I, I, I, I) -> Z` |
+| Picture Mode | `27` (`getPictureMode() -> I`, Enum-Map live verifiziert) | `26` | `setPictureMode(I, I, I, I) -> Z` |
 | Picture Mode by Type | – | `182` | `setPictureModeByType(I, I, I, I, I) -> Z` |
 | Brightness (Schwarzwert) | `30` (`getBrightness(I) -> I`) | `29` | `setBrightness(I, I, I, I) -> Z` |
 | Contrast | `32` (`getContrast(I) -> I`) | `31` | `setContrast(I, I, I, I) -> Z` |
@@ -218,7 +234,7 @@ Client-API: `async_set_volume(level)`, `async_set_mute(muted)`, `async_mute_togg
 
 ## 9. Nächste Schritte im Projekt
 
-1. Enum-Werte für `PictureMode` und `LocalDimming` (Fernbedienungs-Diff-Runde), Soundbar-Getter mit
+1. Schreibtest für `PictureMode` (TX 26), Namen der `LocalDimming`-Werte (`1`/`3` beobachtet), Soundbar-Getter mit
    verbundener Soundbar prüfen sowie `vendor.tcl.audio` & `ITclScreenControl` am C7K auslesen und verifizieren.
 2. Wake-on-LAN + Power-Off/On-Zyklus am C7K testen (inkl. MAC-Adresse).
 3. Grundgerüst der Home-Assistant-Custom-Integration (`custom_components/teleqontrol/`, `hacs.json`, Config Flow, `DataUpdateCoordinator` auf Basis von `adb-shell`) aufbauen.
