@@ -209,6 +209,10 @@
       "name": "Tastenbefehl senden",
       "description": "Sendet einen Android-Tastencode an einen oder mehrere Fernseher, wie ein Tastendruck auf der Fernbedienung. Ohne Ziel werden alle TeleQontrol-Fernseher angesprochen.",
       "fields": {
+        "device_id": {
+          "name": "TV-Geräte",
+          "description": "Optional: ein oder mehrere anzusprechende TeleQontrol-Fernseher. Ohne Angabe werden alle geladenen Fernseher angesprochen."
+        },
         "entry_id": {
           "name": "Konfigurationseintrag",
           "description": "Optional: der TeleQontrol-Eintrag des anzusprechenden Fernsehers, alternativ oder zusätzlich zum Geräteziel."
@@ -223,6 +227,10 @@
       "name": "Bildvoreinstellung anwenden",
       "description": "Wendet mehrere Bildeinstellungen gleichzeitig auf einen oder mehrere Fernseher an. Mindestens eine Einstellung ist erforderlich; jeder Fernseher wird anschließend einmal aktualisiert.",
       "fields": {
+        "device_id": {
+          "name": "TV-Geräte",
+          "description": "Optional: ein oder mehrere anzusprechende TeleQontrol-Fernseher. Ohne Angabe werden alle geladenen Fernseher angesprochen."
+        },
         "entry_id": {
           "name": "Konfigurationseintrag",
           "description": "Optional: der TeleQontrol-Eintrag des anzusprechenden Fernsehers, alternativ oder zusätzlich zum Geräteziel."

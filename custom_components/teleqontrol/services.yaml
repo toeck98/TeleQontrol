@@ -1,8 +1,11 @@
 send_keyevent:
-  target:
-    device:
-      integration: teleqontrol
   fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: teleqontrol
+          multiple: true
     entry_id:
       required: false
       selector:
@@ -18,10 +21,13 @@ send_keyevent:
           mode: box
 
 apply_picture_preset:
-  target:
-    device:
-      integration: teleqontrol
   fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: teleqontrol
+          multiple: true
     entry_id:
       required: false
       selector:
