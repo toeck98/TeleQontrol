@@ -1,12 +1,17 @@
 {
   "domain": "teleqontrol",
   "name": "TeleQontrol",
-  "codeowners": ["@toeck98"],
+  "codeowners": [
+    "@toeck98"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/toeck98/TeleQontrol",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/toeck98/TeleQontrol/issues",
-  "requirements": ["adb-shell>=0.4.4", "aiofiles>=24.1.0"],
-  "version": "0.1.0"
+  "requirements": [
+    "adb-shell>=0.4.4",
+    "aiofiles>=24.1.0"
+  ],
+  "version": "0.1.1"
 }
