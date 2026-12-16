@@ -203,12 +203,19 @@ class TeleQontrolCoordinator(DataUpdateCoordinator[TclTvState]):
         self._publish(TclTvState(power=PowerState.STANDBY, is_reachable=True))
         await self.async_request_refresh()
 
+    async def async_set_setting(self, key: str, value: int | bool) -> None:
+        """Write a verified profile setting and update the state optimistically."""
+        await self._run(self.client.async_set_setting(key, value))
+        if self.data is not None:
+            changes: dict[str, Any] = {"settings": {**self.data.settings, key: value}}
+            if key == "backlight":
+                changes["backlight"] = int(value)
+            self._optimistic(**changes)
+        await self.async_request_refresh()
+
     async def async_set_backlight(self, level: int) -> None:
         """Set the backlight (0..100)."""
-        await self._run(self.client.async_set_backlight(level))
-        if self.data is not None:
-            self._optimistic(backlight=level, settings={**self.data.settings, "backlight": level})
-        await self.async_request_refresh()
+        await self.async_set_setting("backlight", level)
 
     async def async_select_input(self, input_id: str) -> None:
         """Switch to the given input ID."""

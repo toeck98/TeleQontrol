@@ -48,7 +48,14 @@ from tests.ha.helpers import HOST_1, HOST_2, MAC_1, make_entry, setup_entry
 LOADED = ha_stub.ConfigEntryState.LOADED
 RETRY = ha_stub.ConfigEntryState.SETUP_RETRY
 NOT_LOADED = ha_stub.ConfigEntryState.NOT_LOADED
-PLATFORM_COUNTS = {"media_player": 1, "number": 1, "select": 1, "button": 2}
+PLATFORM_COUNTS = {
+    "media_player": 1,
+    "number": 4,
+    "select": 3,
+    "sensor": 3,
+    "binary_sensor": 3,
+    "button": 2,
+}
 
 
 # ----------------------------------------------------------------------- identity
@@ -114,7 +121,14 @@ def test_derive_unique_id_prefers_serial_then_mac_then_host() -> None:
 def test_package_exports() -> None:
     assert integration.DOMAIN == DOMAIN == "teleqontrol"
     assert set(integration.__all__) >= {"async_setup_entry", "async_unload_entry"}
-    assert PLATFORMS == ("media_player", "number", "select", "button")
+    assert PLATFORMS == (
+        "media_player",
+        "number",
+        "select",
+        "sensor",
+        "binary_sensor",
+        "button",
+    )
 
 
 async def test_setup_builds_isolated_runtime_data(

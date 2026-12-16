@@ -8,6 +8,7 @@ registered in one :class:`Fleet` (multi-TV tests); each owns its own transport.
 from __future__ import annotations
 
 import re
+import struct
 from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import unquote
@@ -18,6 +19,27 @@ from tests.api.fakes import FakeTransport
 PASSTHROUGH = "com.tcl.tvinput/.TvPassThroughService"
 TUNER = "com.tcl.tvinput/.TunerInputService"
 _BACKLIGHT_SET = re.compile(r"service call tcl_tv_display 100 i32 0 i32 (\d+) i32 2")
+_PQ_SET = re.compile(r"service call tcl_tv_display (29|31|35|53|76) i32 0 i32 0 i32 (\d+) i32 2")
+_PQ_SETTER_KEYS = {
+    29: "brightness",
+    31: "contrast",
+    35: "sharpness",
+    53: "color_temperature",
+    76: "motion_clarity",
+}
+# Getter-backed C7K settings (read-only ones included) with their power-on defaults.
+_DEFAULT_SETTINGS: dict[str, int] = {
+    "brightness": 50,
+    "contrast": 100,
+    "sharpness": 10,
+    "color_temperature": 1,
+    "motion_clarity": 0,
+    "hdr_mode": 1,
+    "picture_mode": 21,
+    "vrr_mode": 1,
+    "allm_mode": 1,
+    "earc_status": 0,
+}
 _VOLUME_SET = re.compile(r"cmd media_session volume --stream 3 --set (\d+)")
 _KEYEVENT = re.compile(r"input keyevent (\d+)")
 _VIEW_URI = re.compile(r"-d content://android\.media\.tv/(passthrough|channel)(?:/(\S+))?")
@@ -30,6 +52,11 @@ def make_mac(index: int) -> str:
 
 def parcel(value: int) -> str:
     return f"Result: Parcel(00000000 {value & 0xFFFFFFFF:08x}   '........')"
+
+
+def float_parcel(value: float) -> str:
+    """Parcel carrying an IEEE-754 float32 (like ``getVrrRefreshRate``)."""
+    return parcel(struct.unpack("<I", struct.pack("<f", value))[0])
 
 
 INPUTS_DUMP = "\n".join(
@@ -83,6 +110,8 @@ class FakeTv:
         self.volume = volume
         self.muted = muted
         self.active_hw = active_hw
+        self.picture: dict[str, int] = dict(_DEFAULT_SETTINGS)
+        self.vrr_refresh_rate = 120.0
         self.sleep_delay = False
         self.pending_sleep = False
         self.transport = TvTransport(self.handle)
@@ -130,9 +159,14 @@ class FakeTv:
             return "@@TQ:wake@@\nmWakefulness=Asleep\n"
         binder_ref = "android.os.Binder@a1b2c3"
         service = TUNER if self.active_hw == "HW2" else PASSTHROUGH
+        picture = "".join(
+            f"@@TQ:set_{key}@@\n{parcel(value)}\n" for key, value in self.picture.items()
+        )
         return (
             "@@TQ:wake@@\nmWakefulness=Awake\n"
             f"@@TQ:set_backlight@@\n{parcel(self.backlight)}\n"
+            f"{picture}"
+            f"@@TQ:vrr@@\n{float_parcel(self.vrr_refresh_rate)}\n"
             "@@TQ:input@@\n"
             f"  mainSessionToken: {binder_ref}\n"
             "  sessionStateMap:\n"
@@ -159,6 +193,9 @@ class FakeTv:
             return ""
         if (match := _BACKLIGHT_SET.fullmatch(command)) is not None:
             self.backlight = int(match.group(1))
+            return parcel(1)
+        if (match := _PQ_SET.fullmatch(command)) is not None:
+            self.picture[_PQ_SETTER_KEYS[int(match.group(1))]] = int(match.group(2))
             return parcel(1)
         if (match := _VOLUME_SET.fullmatch(command)) is not None:
             self.volume = int(match.group(1))

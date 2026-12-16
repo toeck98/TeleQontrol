@@ -556,6 +556,55 @@ class SelectEntity(Entity):
     _attr_options: list[str] = []  # noqa: RUF012
     _attr_current_option: str | None = None
 
+    @property
+    def options(self) -> list[str]:
+        return self._attr_options
+
+    @property
+    def current_option(self) -> str | None:
+        return self._attr_current_option
+
+
+class SensorDeviceClass(enum.StrEnum):
+    ENUM = "enum"
+    FREQUENCY = "frequency"
+
+
+class SensorStateClass(enum.StrEnum):
+    MEASUREMENT = "measurement"
+
+
+class SensorEntity(Entity):
+    _attr_native_value: Any = None
+    _attr_native_unit_of_measurement: str | None = None
+    _attr_state_class: SensorStateClass | None = None
+    _attr_suggested_display_precision: int | None = None
+    _attr_options: list[str] | None = None
+
+    @property
+    def state_class(self) -> SensorStateClass | None:
+        return self._attr_state_class
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        return self._attr_native_unit_of_measurement
+
+    @property
+    def suggested_display_precision(self) -> int | None:
+        return self._attr_suggested_display_precision
+
+    @property
+    def options(self) -> list[str] | None:
+        return self._attr_options
+
+
+class BinarySensorDeviceClass(enum.StrEnum):
+    CONNECTIVITY = "connectivity"
+
+
+class BinarySensorEntity(Entity):
+    _attr_is_on: bool | None = None
+
 
 class ButtonEntity(Entity):
     async def async_press(self) -> None:
@@ -897,6 +946,17 @@ def install() -> None:
             NumberMode=NumberMode,
         ),
         _module("homeassistant.components.select", SelectEntity=SelectEntity),
+        _module(
+            "homeassistant.components.sensor",
+            SensorEntity=SensorEntity,
+            SensorDeviceClass=SensorDeviceClass,
+            SensorStateClass=SensorStateClass,
+        ),
+        _module(
+            "homeassistant.components.binary_sensor",
+            BinarySensorEntity=BinarySensorEntity,
+            BinarySensorDeviceClass=BinarySensorDeviceClass,
+        ),
         _module("homeassistant.components.button", ButtonEntity=ButtonEntity),
     ]
     for module in modules:
