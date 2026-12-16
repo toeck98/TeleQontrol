@@ -1,3 +1,116 @@
 {
-  "title": "TeleQontrol"
+  "title": "TeleQontrol",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a TCL TV",
+        "description": "Enter the connection details of the TV. USB debugging (ADB over the network, port 5555) must be enabled on the TV. Network standby and quick start are recommended so the TV can be woken up.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "name": "Name",
+          "mac": "MAC address",
+          "broadcast_ip": "Broadcast address"
+        },
+        "data_description": {
+          "host": "IP address or host name of the TV.",
+          "port": "ADB port of the TV (usually 5555).",
+          "name": "Optional display name. Defaults to the detected model.",
+          "mac": "Optional MAC address used for Wake-on-LAN. It is detected automatically if the TV is reachable.",
+          "broadcast_ip": "Broadcast address for the Wake-on-LAN packet."
+        }
+      },
+      "authorize": {
+        "title": "Authorize ADB access",
+        "description": "The TV at {host} did not accept the connection yet. Look at the TV screen, confirm the USB debugging dialog (tick \"Always allow from this computer\") and select Submit to try again."
+      },
+      "reconfigure": {
+        "title": "Reconfigure the TV",
+        "description": "Change how Home Assistant reaches the TV. Existing entities and the device are kept.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "mac": "MAC address",
+          "broadcast_ip": "Broadcast address"
+        },
+        "data_description": {
+          "host": "IP address or host name of the TV.",
+          "port": "ADB port of the TV (usually 5555).",
+          "mac": "MAC address used for Wake-on-LAN. Leave empty to keep the current one.",
+          "broadcast_ip": "Broadcast address for the Wake-on-LAN packet."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the TV. Make sure it is switched on and USB debugging is enabled.",
+      "auth_failed": "The TV has not authorized this Home Assistant yet. Confirm the USB debugging dialog on the TV and try again.",
+      "invalid_host": "Enter a host name or IP address.",
+      "invalid_mac": "Enter a valid MAC address, for example AA:BB:CC:DD:EE:FF.",
+      "invalid_broadcast_ip": "Enter a valid IPv4 broadcast address.",
+      "unknown": "Unexpected error while talking to the TV. See the log for details."
+    },
+    "abort": {
+      "already_configured": "This TV is already configured.",
+      "wrong_device": "The device at this address is a different TV than the one configured.",
+      "reconfigure_successful": "The TV was reconfigured successfully."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "TeleQontrol options",
+        "description": "Polling intervals, Wake-on-LAN broadcast address and custom input names. The fields named after the inputs (for example HDMI 1) rename that input; leave them empty to use the default name.",
+        "data": {
+          "scan_interval": "Scan interval (TV on)",
+          "standby_scan_interval": "Scan interval (TV in standby)",
+          "broadcast_ip": "Broadcast address"
+        },
+        "data_description": {
+          "scan_interval": "Seconds between updates while the TV is on (5 to 300).",
+          "standby_scan_interval": "Seconds between updates while the TV is in standby or off (5 to 300).",
+          "broadcast_ip": "Broadcast address for the Wake-on-LAN packet."
+        }
+      }
+    },
+    "error": {
+      "invalid_broadcast_ip": "Enter a valid IPv4 broadcast address."
+    }
+  },
+  "entity": {
+    "number": {
+      "backlight": {
+        "name": "Backlight"
+      }
+    },
+    "select": {
+      "input_source": {
+        "name": "Input source"
+      }
+    },
+    "button": {
+      "wake_on_lan": {
+        "name": "Wake on LAN"
+      },
+      "refresh": {
+        "name": "Refresh"
+      }
+    }
+  },
+  "exceptions": {
+    "tv_unreachable": {
+      "message": "The TV is not reachable. It may be switched off or in deep standby."
+    },
+    "command_failed": {
+      "message": "The TV rejected the command: {error}"
+    },
+    "no_mac": {
+      "message": "The MAC address of the TV is unknown. Set it in the integration settings to use Wake-on-LAN."
+    },
+    "wol_failed": {
+      "message": "The Wake-on-LAN packet could not be sent: {error}"
+    },
+    "unknown_source": {
+      "message": "Unknown source: {source}"
+    }
+  }
 }

@@ -43,6 +43,17 @@ HDR_MODES: dict[int, str] = {
     6: "hdr10_plus_premium",
     7: "unknown",
 }
+PICTURE_MODES: dict[int, str] = {
+    16: "standard",
+    17: "dynamic",
+    19: "movie",
+    20: "sport",
+    21: "game",
+    24: "pc",
+    26: "intelligent",
+    27: "imax",
+    29: "filmmaker",
+}
 COLOR_TEMPERATURES: dict[int, str] = {
     0: "cool",
     1: "standard",
@@ -166,9 +177,17 @@ _SETTINGS: tuple[SettingSpec, ...] = (
         max_value=100,
         verified=True,
     ),
-    # Getter verified live (21) but the preset IDs are not fully mapped yet; stays
-    # unverified until the remote-control diff round.
-    _display("picture_mode", 27, 26, _ENUM, setter_prefix_args=(0,), setter_suffix_args=(0, 0)),
+    # Getter and enum map verified live on a C7K (HDR10 content). The setter layout has
+    # not been write-tested yet, so the setting stays unverified (writes are blocked).
+    _display(
+        "picture_mode",
+        27,
+        26,
+        _ENUM,
+        setter_prefix_args=(0,),
+        setter_suffix_args=(0, 0),
+        enum_map=PICTURE_MODES,
+    ),
     # Getters verified live: 50, 100, 10.
     _pq_number("brightness", 30, 29),
     _pq_number("contrast", 32, 31),
@@ -180,7 +199,8 @@ _SETTINGS: tuple[SettingSpec, ...] = (
     _pq_enum("motion_clarity", 77, 76, MOTION_CLARITY_MODES),
     # Getter verified live (needs i32 0); setter unknown.
     _display("led_motion_clarity", 85, 84, _ENUM, getter_args=(0,)),
-    # Getter verified live (1) but the mode IDs are not mapped yet.
+    # Getter verified live: observed 1 (Game/PC) and 3 (Movie/Filmmaker/Standard); the
+    # value names are not mapped yet, so there is no enum map.
     _display("local_dimming", 97, 96, _ENUM, setter_prefix_args=(0,), setter_suffix_args=(0,)),
     _display("micro_dimming", 99, 98, _ENUM),
     _display("mix_dimming", 105, 104, _ENUM),

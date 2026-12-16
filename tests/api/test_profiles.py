@@ -174,6 +174,31 @@ def test_partially_mapped_settings_stay_unverified(key: str) -> None:
     assert TCL_MT9653_A14_PROFILE.settings[key].verified is False
 
 
+def test_picture_mode_enum_map_is_mapped_live_but_the_setter_is_unverified() -> None:
+    spec = TCL_MT9653_A14_PROFILE.settings["picture_mode"]
+    assert (spec.getter_tx, spec.setter_tx) == (27, 26)
+    assert spec.kind is SettingKind.ENUM
+    # Getter values observed live on a C7K playing HDR10 content.
+    assert spec.enum_map == {
+        16: "standard",
+        17: "dynamic",
+        19: "movie",
+        20: "sport",
+        21: "game",
+        24: "pc",
+        26: "intelligent",
+        27: "imax",
+        29: "filmmaker",
+    }
+    assert spec.verified is False, "no write test yet, so writes stay blocked"
+
+
+def test_local_dimming_values_are_not_named_yet() -> None:
+    spec = TCL_MT9653_A14_PROFILE.settings["local_dimming"]
+    assert spec.enum_map == {}  # only 1 and 3 were observed; names are still unknown
+    assert spec.verified is False
+
+
 @pytest.mark.parametrize(("key", "tx"), list(UNVERIFIED_TX.items()))
 def test_prepared_display_settings(key: str, tx: tuple[int, int]) -> None:
     spec = TCL_MT9653_A14_PROFILE.settings[key]

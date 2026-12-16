@@ -1,3 +1,116 @@
 {
-  "title": "TeleQontrol"
+  "title": "TeleQontrol",
+  "config": {
+    "step": {
+      "user": {
+        "title": "TCL-Fernseher hinzufügen",
+        "description": "Gib die Verbindungsdaten des Fernsehers ein. Am TV muss das USB-Debugging (ADB über das Netzwerk, Port 5555) aktiviert sein. Netzwerk-Standby und Schnellstart werden empfohlen, damit sich der TV einschalten lässt.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "name": "Name",
+          "mac": "MAC-Adresse",
+          "broadcast_ip": "Broadcast-Adresse"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des Fernsehers.",
+          "port": "ADB-Port des Fernsehers (normalerweise 5555).",
+          "name": "Optionaler Anzeigename. Standard ist das erkannte Modell.",
+          "mac": "Optionale MAC-Adresse für Wake-on-LAN. Sie wird automatisch erkannt, wenn der TV erreichbar ist.",
+          "broadcast_ip": "Broadcast-Adresse für das Wake-on-LAN-Paket."
+        }
+      },
+      "authorize": {
+        "title": "ADB-Zugriff autorisieren",
+        "description": "Der Fernseher unter {host} hat die Verbindung noch nicht akzeptiert. Schau auf den TV-Bildschirm, bestätige den USB-Debugging-Dialog (\"Immer von diesem Computer zulassen\" aktivieren) und wähle „Senden“, um es erneut zu versuchen."
+      },
+      "reconfigure": {
+        "title": "Fernseher neu konfigurieren",
+        "description": "Ändere, wie Home Assistant den Fernseher erreicht. Vorhandene Entitäten und das Gerät bleiben erhalten.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "mac": "MAC-Adresse",
+          "broadcast_ip": "Broadcast-Adresse"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des Fernsehers.",
+          "port": "ADB-Port des Fernsehers (normalerweise 5555).",
+          "mac": "MAC-Adresse für Wake-on-LAN. Leer lassen, um die aktuelle beizubehalten.",
+          "broadcast_ip": "Broadcast-Adresse für das Wake-on-LAN-Paket."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zum Fernseher fehlgeschlagen. Stelle sicher, dass er eingeschaltet und USB-Debugging aktiviert ist.",
+      "auth_failed": "Der Fernseher hat dieses Home Assistant noch nicht autorisiert. Bestätige den USB-Debugging-Dialog am TV und versuche es erneut.",
+      "invalid_host": "Gib einen Hostnamen oder eine IP-Adresse ein.",
+      "invalid_mac": "Gib eine gültige MAC-Adresse ein, zum Beispiel AA:BB:CC:DD:EE:FF.",
+      "invalid_broadcast_ip": "Gib eine gültige IPv4-Broadcast-Adresse ein.",
+      "unknown": "Unerwarteter Fehler bei der Kommunikation mit dem Fernseher. Details stehen im Log."
+    },
+    "abort": {
+      "already_configured": "Dieser Fernseher ist bereits konfiguriert.",
+      "wrong_device": "Das Gerät unter dieser Adresse ist ein anderer Fernseher als der konfigurierte.",
+      "reconfigure_successful": "Der Fernseher wurde erfolgreich neu konfiguriert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "TeleQontrol-Optionen",
+        "description": "Abfrageintervalle, Wake-on-LAN-Broadcast-Adresse und eigene Eingangsnamen. Die nach den Eingängen benannten Felder (z. B. HDMI 1) benennen den jeweiligen Eingang um; leer lassen, um den Standardnamen zu verwenden.",
+        "data": {
+          "scan_interval": "Abfrageintervall (TV an)",
+          "standby_scan_interval": "Abfrageintervall (TV im Standby)",
+          "broadcast_ip": "Broadcast-Adresse"
+        },
+        "data_description": {
+          "scan_interval": "Sekunden zwischen Aktualisierungen, solange der TV an ist (5 bis 300).",
+          "standby_scan_interval": "Sekunden zwischen Aktualisierungen, solange der TV im Standby oder aus ist (5 bis 300).",
+          "broadcast_ip": "Broadcast-Adresse für das Wake-on-LAN-Paket."
+        }
+      }
+    },
+    "error": {
+      "invalid_broadcast_ip": "Gib eine gültige IPv4-Broadcast-Adresse ein."
+    }
+  },
+  "entity": {
+    "number": {
+      "backlight": {
+        "name": "Hintergrundbeleuchtung"
+      }
+    },
+    "select": {
+      "input_source": {
+        "name": "Eingangsquelle"
+      }
+    },
+    "button": {
+      "wake_on_lan": {
+        "name": "Wake on LAN"
+      },
+      "refresh": {
+        "name": "Aktualisieren"
+      }
+    }
+  },
+  "exceptions": {
+    "tv_unreachable": {
+      "message": "Der Fernseher ist nicht erreichbar. Er ist möglicherweise ausgeschaltet oder im Deep-Standby."
+    },
+    "command_failed": {
+      "message": "Der Fernseher hat den Befehl abgelehnt: {error}"
+    },
+    "no_mac": {
+      "message": "Die MAC-Adresse des Fernsehers ist unbekannt. Trage sie in den Integrationseinstellungen ein, um Wake-on-LAN zu nutzen."
+    },
+    "wol_failed": {
+      "message": "Das Wake-on-LAN-Paket konnte nicht gesendet werden: {error}"
+    },
+    "unknown_source": {
+      "message": "Unbekannte Quelle: {source}"
+    }
+  }
 }

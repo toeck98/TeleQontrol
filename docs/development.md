@@ -56,6 +56,34 @@ Der ADB-Schlüssel wird beim ersten Start unter `~/.config/teleqontrol/adbkey` e
 (überschreibbar mit `--adb-key`); beim ersten Verbindungsaufbau am TV den Schlüssel bestätigen.
 Die Ausgabe kann Seriennummer und MAC enthalten und sollte vor dem Teilen geschwärzt werden.
 
+## Home-Assistant-Integration (Phase 3)
+
+Ein Config Entry = ein TV. Jeder Entry besitzt seinen eigenen `TclTvClient` und
+`TeleQontrolCoordinator` auf `entry.runtime_data` (`TeleQontrolRuntimeData`); in `hass.data` liegt
+nichts. Nur der ADB-Schlüssel ist gemeinsam: `<ha_config>/.storage/teleqontrol/adbkey`
+(`adb_keys.py`, per Executor erzeugt, Rechte `0600`, pro Entry über `CONF_ADB_KEY_PATH` überschreibbar).
+
+| Modul | Aufgabe |
+|---|---|
+| `config_flow.py` | `user` → (`authorize`) → Entry; `reconfigure` (Host/Port/MAC/Broadcast); Options-Flow (Intervalle, Broadcast, Eingangs-Aliase) |
+| `coordinator.py` | adaptives Polling (`scan_interval` an/waking, `standby_scan_interval` Standby/aus), optimistisches Waking-Fenster, Log-Once bei nicht erreichbarem TV, Steuerungsmethoden |
+| `entity.py` | Basis-Entity mit vollständiger `DeviceInfo` (Identifier = `unique_id`, MAC als Connection) |
+| `media_player.py`, `number.py`, `select.py`, `button.py` | Plattformen |
+| `identity.py` | `DeviceIdentity` ↔ `entry.data` (Fallback beim HA-Start, wenn der TV im Deep Standby ist) |
+
+`custom_components/teleqontrol/__init__.py` importiert Home Assistant auf Modulebene nur für Typen,
+damit der Protokoll-Core (`api/`, `scripts/c7k_probe.py`) ohne Home Assistant importierbar bleibt;
+`tests/test_manifest.py` prüft das per AST.
+
+### Tests ohne Home Assistant
+
+`tests/ha/ha_stub.py` stellt leichtgewichtige HA-Stubs bereit (Config Entries samt Setup/Reload,
+Flow-Manager, `DataUpdateCoordinator`, Entity-Basisklassen); `tests/ha/conftest.py` installiert sie
+nur für `tests/ha`. `tests/ha/fake_tv.py` simuliert mehrere TVs hinter einem Fake-ADB-Transport, sodass
+der echte `TclTvClient` samt Parsing durchläuft. Benötigt wird nur `voluptuous` (Dev-Extra).
+`mypy` kennt `homeassistant.*` nicht (`ignore_missing_imports`); die Plattform-Module erlauben deshalb
+`disallow_subclassing_any = false`.
+
 ## GitHub-Repository-Einstellungen (Checkliste)
 
 - [ ] **Description** gesetzt (z. B. „Home Assistant integration for TCL Google TV via ADB & Wake-on-LAN“)

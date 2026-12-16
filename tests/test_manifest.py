@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import re
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -63,7 +65,7 @@ def test_manifest_required_fields(manifest: dict[str, Any]) -> None:
     assert manifest["codeowners"] == ["@toeck98"]
     assert manifest["integration_type"] == "device"
     assert manifest["iot_class"] == "local_polling"
-    assert isinstance(manifest["config_flow"], bool)
+    assert manifest["config_flow"] is True
     assert any(r.startswith("adb-shell") for r in manifest["requirements"])
 
 
@@ -105,7 +107,49 @@ def test_constants() -> None:
     assert 0 < const.DEFAULT_SCAN_INTERVAL <= const.STANDBY_SCAN_INTERVAL
 
 
-# --- strings / translations ----------------------------------------------------
+def test_config_and_option_constants() -> None:
+    assert const.DEFAULT_BROADCAST_IP == "255.255.255.255"
+    assert (const.MIN_SCAN_INTERVAL, const.MAX_SCAN_INTERVAL) == (5, 300)
+    assert const.MIN_SCAN_INTERVAL <= const.DEFAULT_SCAN_INTERVAL <= const.MAX_SCAN_INTERVAL
+    assert const.MIN_SCAN_INTERVAL <= const.STANDBY_SCAN_INTERVAL <= const.MAX_SCAN_INTERVAL
+    keys = {
+        "CONF_MAC": "mac",
+        "CONF_BROADCAST_IP": "broadcast_ip",
+        "CONF_SCAN_INTERVAL": "scan_interval",
+        "CONF_STANDBY_SCAN_INTERVAL": "standby_scan_interval",
+        "CONF_INPUT_ALIASES": "input_aliases",
+        "CONF_ADB_KEY_PATH": "adb_key_path",
+        "CONF_SERIAL": "serial",
+        "CONF_MODEL": "model",
+        "CONF_CLIENT_TYPE": "client_type",
+        "CONF_HARDWARE": "hardware",
+        "CONF_ANDROID_VERSION": "android_version",
+        "CONF_INPUTS": "inputs",
+    }
+    for name, value in keys.items():
+        assert getattr(const, name) == value, name
+
+
+def test_platforms_exist_as_modules() -> None:
+    assert const.PLATFORMS == ("media_player", "number", "select", "button")
+    for platform in const.PLATFORMS:
+        assert (INTEGRATION / f"{platform}.py").is_file(), platform
+
+
+# --- strings / translations / icons --------------------------------------------
+
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+
+def _leaves(data: Any, prefix: str = "") -> dict[str, str]:
+    """Flatten nested JSON into ``{"a.b.c": "text"}``."""
+    if isinstance(data, dict):
+        found: dict[str, str] = {}
+        for key, value in data.items():
+            found.update(_leaves(value, f"{prefix}.{key}" if prefix else key))
+        return found
+    assert isinstance(data, str), prefix
+    return {prefix: data}
 
 
 @pytest.mark.parametrize("name", ["strings.json", "translations/en.json", "translations/de.json"])
@@ -113,6 +157,113 @@ def test_translation_files_valid(name: str) -> None:
     data = _load_json(INTEGRATION / name)
     assert isinstance(data, dict)
     assert data["title"] == "TeleQontrol"
+    assert all(text.strip() for text in _leaves(data).values())
+
+
+@pytest.mark.parametrize("name", ["translations/en.json", "translations/de.json"])
+def test_translations_have_exactly_the_keys_of_strings(name: str) -> None:
+    strings = _leaves(_load_json(INTEGRATION / "strings.json"))
+    translated = _leaves(_load_json(INTEGRATION / name))
+    assert translated.keys() == strings.keys()
+    for key, text in strings.items():
+        assert set(PLACEHOLDER.findall(translated[key])) == set(PLACEHOLDER.findall(text)), key
+
+
+def test_english_translation_is_a_copy_of_strings() -> None:
+    strings = _load_json(INTEGRATION / "strings.json")
+    english = _load_json(INTEGRATION / "translations" / "en.json")
+    assert english == strings
+
+
+def test_german_translation_is_really_translated() -> None:
+    strings = _leaves(_load_json(INTEGRATION / "strings.json"))
+    german = _leaves(_load_json(INTEGRATION / "translations" / "de.json"))
+    untranslated = [key for key, text in german.items() if text == strings[key]]
+    # Only product names and technical terms may be identical.
+    assert set(untranslated) <= {
+        "title",
+        "config.step.user.data.host",
+        "config.step.user.data.port",
+        "config.step.user.data.name",
+        "config.step.reconfigure.data.host",
+        "config.step.reconfigure.data.port",
+        "entity.button.wake_on_lan.name",
+    }
+
+
+def test_strings_cover_all_flow_errors_aborts_and_exceptions() -> None:
+    config = _load_json(INTEGRATION / "strings.json")["config"]
+    errors = {
+        "cannot_connect",
+        "auth_failed",
+        "invalid_host",
+        "invalid_mac",
+        "invalid_broadcast_ip",
+        "unknown",
+    }
+    aborts = {"already_configured", "wrong_device", "reconfigure_successful"}
+    assert errors <= config["error"].keys()
+    assert aborts <= config["abort"].keys()
+    assert config["step"].keys() == {"user", "authorize", "reconfigure"}
+    options = _load_json(INTEGRATION / "strings.json")["options"]
+    assert options["step"].keys() == {"init"}
+    assert "invalid_broadcast_ip" in options["error"]
+
+
+def test_every_translation_key_used_in_code_exists() -> None:
+    strings = _load_json(INTEGRATION / "strings.json")
+    exceptions = set(strings["exceptions"])
+    entities = {key for platform in strings["entity"].values() for key in platform}
+    used: set[str] = set()
+    for source in INTEGRATION.glob("*.py"):
+        used |= set(re.findall(r'translation_key\s*=\s*"(\w+)"', source.read_text("utf-8")))
+    assert used, "the scan must find the translation keys"
+    assert used <= exceptions | entities, used - (exceptions | entities)
+    assert exceptions <= used, "unused exception translations"
+    assert entities <= used, "unused entity translations"
+
+
+def test_icons_match_the_entity_translations() -> None:
+    strings = _load_json(INTEGRATION / "strings.json")
+    icons = _load_json(INTEGRATION / "icons.json")
+    assert set(icons) == {"entity"}
+    assert icons["entity"].keys() == strings["entity"].keys()
+    for platform, entities in icons["entity"].items():
+        assert entities.keys() == strings["entity"][platform].keys(), platform
+        for key, icon in entities.items():
+            assert re.fullmatch(r"mdi:[a-z0-9-]+", icon["default"]), (platform, key)
+
+
+# --- the protocol core must stay free of Home Assistant ------------------------
+
+
+def _is_homeassistant(module: str | None) -> bool:
+    return (module or "").split(".")[0] == "homeassistant"
+
+
+def _homeassistant_imports(nodes: Iterable[ast.AST]) -> list[str]:
+    found: list[str] = []
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            found += [alias.name for alias in node.names if _is_homeassistant(alias.name)]
+        elif isinstance(node, ast.ImportFrom) and _is_homeassistant(node.module):
+            found.append(node.module or "")
+    return found
+
+
+def test_api_package_never_imports_homeassistant() -> None:
+    sources = sorted((INTEGRATION / "api").rglob("*.py"))
+    assert sources
+    for source in sources:
+        tree = ast.parse(source.read_text("utf-8"))
+        assert _homeassistant_imports(ast.walk(tree)) == [], source.name
+
+
+@pytest.mark.parametrize("module", ["__init__", "const", "identity", "adb_keys"])
+def test_light_modules_do_not_import_homeassistant_at_import_time(module: str) -> None:
+    """These modules are imported by the CLI/probe: only ``TYPE_CHECKING`` imports allowed."""
+    tree = ast.parse((INTEGRATION / f"{module}.py").read_text("utf-8"))
+    assert _homeassistant_imports(tree.body) == [], module
 
 
 # --- scripts/check_secrets.py --------------------------------------------------
