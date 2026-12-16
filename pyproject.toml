@@ -24,6 +24,8 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "voluptuous>=0.15",
+    "pyyaml>=6.0",
+    "types-PyYAML>=6.0",
 ]
 
 [tool.setuptools.packages.find]

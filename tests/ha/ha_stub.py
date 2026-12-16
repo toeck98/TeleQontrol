@@ -101,6 +101,116 @@ class _Config:
         return os.path.join(self.config_dir, *parts)
 
 
+class ServiceNotFound(HomeAssistantError):
+    """Called a service that is not registered."""
+
+
+class ServiceCall:
+    """Data of one service invocation (``hass`` like in recent Home Assistant)."""
+
+    def __init__(
+        self, hass: HomeAssistant, domain: str, service: str, data: Mapping[str, Any]
+    ) -> None:
+        self.hass = hass
+        self.domain = domain
+        self.service = service
+        self.data: Mapping[str, Any] = MappingProxyType(dict(data))
+
+
+class ServiceRegistry:
+    """``hass.services``: register, remove and call domain actions."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+        self._services: dict[str, dict[str, tuple[Callable[..., Any], vol.Schema | None]]] = {}
+        self.register_calls = 0
+
+    def async_register(
+        self,
+        domain: str,
+        service: str,
+        service_func: Callable[[ServiceCall], Coroutine[Any, Any, None]],
+        schema: vol.Schema | None = None,
+    ) -> None:
+        self.register_calls += 1
+        self._services.setdefault(domain, {})[service] = (service_func, schema)
+
+    def async_remove(self, domain: str, service: str) -> None:
+        self._services.get(domain, {}).pop(service, None)
+        if not self._services.get(domain):
+            self._services.pop(domain, None)
+
+    def has_service(self, domain: str, service: str) -> bool:
+        return service in self._services.get(domain, {})
+
+    def async_services_for_domain(self, domain: str) -> list[str]:
+        return sorted(self._services.get(domain, {}))
+
+    async def async_call(
+        self,
+        domain: str,
+        service: str,
+        service_data: Mapping[str, Any] | None = None,
+        blocking: bool = False,
+    ) -> None:
+        try:
+            func, schema = self._services[domain][service]
+        except KeyError:
+            raise ServiceNotFound(f"{domain}.{service}") from None
+        data = dict(service_data or {})
+        if schema is not None:
+            data = schema(data)  # raises vol.Invalid like the real service helper
+        await func(ServiceCall(self._hass, domain, service, data))
+
+
+class DeviceEntry:
+    """Device registry entry (only what the integration resolves)."""
+
+    def __init__(self, device_id: str, config_entries: set[str], identifiers: set[Any]) -> None:
+        self.id = device_id
+        self.config_entries = config_entries
+        self.identifiers = identifiers
+
+
+class DeviceRegistry:
+    """Minimal ``DeviceRegistry``: ``device_id -> config_entries`` resolution."""
+
+    def __init__(self) -> None:
+        self.devices: dict[str, DeviceEntry] = {}
+
+    def async_get_or_create(
+        self, *, config_entry_id: str, identifiers: set[tuple[str, str]], **_kwargs: Any
+    ) -> DeviceEntry:
+        for device in self.devices.values():
+            if device.identifiers & identifiers:
+                device.config_entries.add(config_entry_id)
+                return device
+        device = DeviceEntry(uuid.uuid4().hex, {config_entry_id}, set(identifiers))
+        self.devices[device.id] = device
+        return device
+
+    def async_get(self, device_id: str) -> DeviceEntry | None:
+        return self.devices.get(device_id)
+
+
+REDACTED = "**REDACTED**"
+
+
+def async_redact_data[T](data: _T, to_redact: Any) -> _T:
+    """Replace the values of ``to_redact`` keys at any depth (like the real helper)."""
+    if not isinstance(data, (dict, MappingProxyType)):
+        if isinstance(data, list):
+            return [async_redact_data(item, to_redact) for item in data]  # type: ignore[return-value]
+        return data
+    redacted: dict[Any, Any] = dict(data)
+    for key, value in redacted.items():
+        if key in to_redact:
+            redacted[key] = REDACTED
+        elif isinstance(value, (dict, MappingProxyType, list)):
+            redacted[key] = async_redact_data(value, to_redact)
+    return redacted  # type: ignore[return-value]
+
+
 class ConfigEntryState(enum.StrEnum):
     """Subset of the real state machine."""
 
@@ -285,6 +395,8 @@ class HomeAssistant:
         self.executor_jobs: list[str] = []
         self._tasks: list[asyncio.Future[Any]] = []
         self.config_entries = ConfigEntries(self)
+        self.services = ServiceRegistry(self)
+        self.device_registry = DeviceRegistry()
 
     async def async_add_executor_job(self, target: Callable[..., _T], *args: Any) -> _T:
         self.executor_jobs.append(getattr(target, "__name__", repr(target)))
@@ -895,7 +1007,12 @@ def install() -> None:
             CONF_NAME="name",
             PERCENTAGE="%",
         ),
-        _module("homeassistant.core", HomeAssistant=HomeAssistant, callback=callback),
+        _module(
+            "homeassistant.core",
+            HomeAssistant=HomeAssistant,
+            ServiceCall=ServiceCall,
+            callback=callback,
+        ),
         _module(
             "homeassistant.exceptions",
             HomeAssistantError=HomeAssistantError,
@@ -928,11 +1045,15 @@ def install() -> None:
         _module(
             "homeassistant.helpers.device_registry",
             DeviceInfo=DeviceInfo,
+            DeviceEntry=DeviceEntry,
+            DeviceRegistry=DeviceRegistry,
+            async_get=lambda hass: hass.device_registry,
             CONNECTION_NETWORK_MAC="mac",
         ),
         _module("homeassistant.helpers.entity", Entity=Entity, EntityCategory=EntityCategory),
         _module("homeassistant.helpers.entity_platform", AddConfigEntryEntitiesCallback=Callable),
         _module("homeassistant.components"),
+        _module("homeassistant.components.diagnostics", async_redact_data=async_redact_data),
         _module(
             "homeassistant.components.media_player",
             MediaPlayerEntity=MediaPlayerEntity,

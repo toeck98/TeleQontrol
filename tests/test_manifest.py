@@ -16,6 +16,10 @@ import pytest
 
 from custom_components.teleqontrol import DOMAIN, const
 from custom_components.teleqontrol.api import TCL_MT9653_A14_PROFILE
+from custom_components.teleqontrol.api.profiles.mt9653_a14 import (
+    COLOR_TEMPERATURES,
+    MOTION_CLARITY_MODES,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 INTEGRATION = ROOT / "custom_components" / "teleqontrol"
@@ -264,6 +268,120 @@ def test_icons_match_the_entity_translations() -> None:
         assert entities.keys() == strings["entity"][platform].keys(), platform
         for key, icon in entities.items():
             assert re.fullmatch(r"mdi:[a-z0-9-]+", icon["default"]), (platform, key)
+
+
+# --- services.yaml -------------------------------------------------------------
+
+SERVICES_YAML = INTEGRATION / "services.yaml"
+EXPECTED_SERVICES = {
+    "send_keyevent": {"entry_id", "keycode"},
+    "apply_picture_preset": {
+        "entry_id",
+        "backlight",
+        "brightness",
+        "contrast",
+        "sharpness",
+        "color_temperature",
+        "motion_clarity",
+    },
+}
+
+
+def _scan_services_yaml() -> dict[str, list[str]]:
+    """Return ``{service: [field, ...]}`` without a YAML parser (strict, 2-space layout)."""
+    found: dict[str, list[str]] = {}
+    service: str | None = None
+    in_fields = False
+    for raw in SERVICES_YAML.read_text("utf-8").splitlines():
+        assert "\t" not in raw, "tabs are not allowed in YAML"
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0:
+            match = re.fullmatch(r"([a-z0-9_]+):", raw)
+            assert match, f"unexpected top-level line: {raw!r}"
+            service = match.group(1)
+            found[service] = []
+            in_fields = False
+        elif indent == 2:
+            in_fields = raw.strip() == "fields:"
+        elif indent == 4 and in_fields and service is not None:
+            match = re.fullmatch(r" {4}([a-z0-9_]+):", raw)
+            assert match, f"unexpected field line: {raw!r}"
+            found[service].append(match.group(1))
+    return found
+
+
+def test_services_yaml_declares_the_documented_actions() -> None:
+    scanned = _scan_services_yaml()
+    assert {name: set(fields) for name, fields in scanned.items()} == EXPECTED_SERVICES
+    for name, fields in scanned.items():
+        assert len(fields) == len(set(fields)), f"duplicate field in {name}"
+
+
+def test_services_yaml_is_valid_yaml_with_hassfest_structure() -> None:
+    yaml = pytest.importorskip("yaml")
+    data = yaml.safe_load(SERVICES_YAML.read_text("utf-8"))
+    assert data.keys() == EXPECTED_SERVICES.keys()
+    for name, service in data.items():
+        assert service["target"] == {"device": {"integration": DOMAIN}}, name
+        assert set(service) == {"target", "fields"}, name
+        assert service["fields"].keys() == EXPECTED_SERVICES[name], name
+        for field, definition in service["fields"].items():
+            assert isinstance(definition["required"], bool), (name, field)
+            (selector_type, selector), *rest = definition["selector"].items()
+            assert not rest, (name, field)
+            assert selector_type in {"number", "select", "config_entry"}, (name, field)
+            if selector_type == "number":
+                assert selector["min"] <= selector["max"], (name, field)
+            if selector_type == "select":
+                assert all(isinstance(option, str) for option in selector["options"])
+            if selector_type == "config_entry":
+                assert selector == {"integration": DOMAIN}
+    assert data["send_keyevent"]["fields"]["keycode"]["required"] is True
+    assert not any(f["required"] for f in data["apply_picture_preset"]["fields"].values())
+
+
+def test_services_yaml_matches_strings_and_translations() -> None:
+    scanned = _scan_services_yaml()
+    for name in ("strings.json", "translations/en.json", "translations/de.json"):
+        translated = _load_json(INTEGRATION / name)["services"]
+        assert translated.keys() == scanned.keys(), name
+        for service, fields in scanned.items():
+            entry = translated[service]
+            assert entry["name"].strip()
+            assert entry["description"].strip()
+            assert entry["fields"].keys() == set(fields), (name, service)
+            for text in entry["fields"].values():
+                assert text["name"].strip()
+                assert text["description"].strip()
+
+
+def test_service_options_match_the_profile_enums() -> None:
+    yaml = pytest.importorskip("yaml")
+    fields = yaml.safe_load(SERVICES_YAML.read_text("utf-8"))["apply_picture_preset"]["fields"]
+    expected = {
+        "color_temperature": list(COLOR_TEMPERATURES.values()),
+        "motion_clarity": list(MOTION_CLARITY_MODES.values()),
+    }
+    for field, options in expected.items():
+        assert fields[field]["selector"]["select"]["options"] == options, field
+
+
+def test_service_translation_keys_exist_for_every_raised_exception() -> None:
+    """Every ``translation_key`` raised by services.py is defined as an exception."""
+    exceptions = set(_load_json(INTEGRATION / "strings.json")["exceptions"])
+    source = (INTEGRATION / "services.py").read_text("utf-8")
+    used = set(re.findall(r'translation_key="(\w+)"', source))
+    assert used == {
+        "unknown_target",
+        "no_loaded_tv",
+        "invalid_keycode",
+        "empty_preset",
+        "unsupported_setting",
+        "invalid_setting_value",
+    }
+    assert used <= exceptions
 
 
 # --- the protocol core must stay free of Home Assistant ------------------------
