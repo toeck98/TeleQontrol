@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/toeck98/TeleQontrol/compare/v0.1.1...v0.1.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* use batched volume keyevents and mute toggle for TCL C7K audio control ([8d3d419](https://github.com/toeck98/TeleQontrol/commit/8d3d419cce603ee27ac1144b9f4df5c962cc3e75))
+* use batched volume keyevents and mute toggle for TCL C7K audio control ([ba000e7](https://github.com/toeck98/TeleQontrol/commit/ba000e712065e6d5e9ecd775a01a2bbb2462e886))
+
 ## [0.1.1](https://github.com/toeck98/TeleQontrol/compare/v0.1.0...v0.1.1) (2026-12-16)
 
 
