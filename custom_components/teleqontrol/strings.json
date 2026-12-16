@@ -209,6 +209,10 @@
       "name": "Send key event",
       "description": "Sends an Android key code to one or more TVs, like a press on the remote control. Without a target all TeleQontrol TVs are addressed.",
       "fields": {
+        "device_id": {
+          "name": "TV devices",
+          "description": "Optional: one or more TeleQontrol TV devices to address. If omitted, all loaded TVs are addressed."
+        },
         "entry_id": {
           "name": "Config entry",
           "description": "Optional: the TeleQontrol entry of the TV to address, as an alternative or addition to the device target."
@@ -223,6 +227,10 @@
       "name": "Apply picture preset",
       "description": "Applies several picture settings to one or more TVs at once. At least one setting is required; each TV is refreshed once afterwards.",
       "fields": {
+        "device_id": {
+          "name": "TV devices",
+          "description": "Optional: one or more TeleQontrol TV devices to address. If omitted, all loaded TVs are addressed."
+        },
         "entry_id": {
           "name": "Config entry",
           "description": "Optional: the TeleQontrol entry of the TV to address, as an alternative or addition to the device target."

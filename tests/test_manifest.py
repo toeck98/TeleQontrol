@@ -274,8 +274,9 @@ def test_icons_match_the_entity_translations() -> None:
 
 SERVICES_YAML = INTEGRATION / "services.yaml"
 EXPECTED_SERVICES = {
-    "send_keyevent": {"entry_id", "keycode"},
+    "send_keyevent": {"device_id", "entry_id", "keycode"},
     "apply_picture_preset": {
+        "device_id",
         "entry_id",
         "backlight",
         "brightness",
@@ -324,20 +325,21 @@ def test_services_yaml_is_valid_yaml_with_hassfest_structure() -> None:
     data = yaml.safe_load(SERVICES_YAML.read_text("utf-8"))
     assert data.keys() == EXPECTED_SERVICES.keys()
     for name, service in data.items():
-        assert service["target"] == {"device": {"integration": DOMAIN}}, name
-        assert set(service) == {"target", "fields"}, name
+        assert set(service) == {"fields"}, name
         assert service["fields"].keys() == EXPECTED_SERVICES[name], name
         for field, definition in service["fields"].items():
             assert isinstance(definition["required"], bool), (name, field)
             (selector_type, selector), *rest = definition["selector"].items()
             assert not rest, (name, field)
-            assert selector_type in {"number", "select", "config_entry"}, (name, field)
+            assert selector_type in {"number", "select", "config_entry", "device"}, (name, field)
             if selector_type == "number":
                 assert selector["min"] <= selector["max"], (name, field)
             if selector_type == "select":
                 assert all(isinstance(option, str) for option in selector["options"])
             if selector_type == "config_entry":
                 assert selector == {"integration": DOMAIN}
+            if selector_type == "device":
+                assert selector == {"integration": DOMAIN, "multiple": True}
     assert data["send_keyevent"]["fields"]["keycode"]["required"] is True
     assert not any(f["required"] for f in data["apply_picture_preset"]["fields"].values())
 
