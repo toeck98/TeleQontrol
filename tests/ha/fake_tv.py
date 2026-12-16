@@ -188,8 +188,17 @@ class FakeTv:
             return self._poll()
         if command.startswith("dumpsys power"):
             return f"mWakefulness={'Awake' if self.awake else 'Asleep'}\n"
-        if (match := _KEYEVENT.fullmatch(command)) is not None:
-            self._keyevent(int(match.group(1)))
+        if command.startswith("dumpsys audio"):
+            return (
+                "- STREAM_MUSIC:\n"
+                f"   Muted: {'true' if self.muted else 'false'}\n"
+                "   Min: 0\n"
+                "   Max: 100\n"
+                f"   streamVolume:{self.volume}\n"
+            )
+        if command.startswith("input keyevent "):
+            for token in command.removeprefix("input keyevent ").split():
+                self._keyevent(int(token))
             return ""
         if (match := _BACKLIGHT_SET.fullmatch(command)) is not None:
             self.backlight = int(match.group(1))
@@ -227,6 +236,8 @@ class FakeTv:
             self.volume = min(100, self.volume + 1)
         elif keycode == 25:
             self.volume = max(0, self.volume - 1)
+        elif keycode == 164:
+            self.muted = not self.muted
 
 
 class Fleet:

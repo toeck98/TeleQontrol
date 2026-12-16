@@ -322,17 +322,63 @@ def test_stream_music_missing_block() -> None:
     assert client_module.parse_stream_music("") == (None, None)
 
 
-async def test_set_volume_uses_media_session() -> None:
+async def test_set_volume_falls_back_to_media_session_when_current_unknown() -> None:
     transport = FakeTransport()
     await make_client(transport).async_set_volume(35)
-    assert transport.commands == ["cmd media_session volume --stream 3 --set 35"]
+    assert transport.commands == [
+        client_module._STREAM_MUSIC_COMMAND,
+        "cmd media_session volume --stream 3 --set 35",
+    ]
 
 
 @pytest.mark.parametrize("level", [0, 100])
 async def test_set_volume_accepts_bounds(level: int) -> None:
     transport = FakeTransport()
     await make_client(transport).async_set_volume(level)
-    assert transport.commands == [f"cmd media_session volume --stream 3 --set {level}"]
+    assert transport.commands == [
+        client_module._STREAM_MUSIC_COMMAND,
+        f"cmd media_session volume --stream 3 --set {level}",
+    ]
+
+
+async def test_set_volume_steps_up_and_down_in_batches() -> None:
+    current = 20
+
+    def handler(cmd: str) -> str:
+        if cmd.startswith("dumpsys audio"):
+            return f"- STREAM_MUSIC:\n   Muted: false\n   streamVolume:{current}\n"
+        return ""
+
+    transport = FakeTransport(handler)
+    client = make_client(transport)
+    await client.async_set_volume(23)
+    current = 23
+    await client.async_set_volume(21)
+    current = 21
+    await client.async_set_volume(21)
+    assert transport.commands == [
+        client_module._STREAM_MUSIC_COMMAND,
+        "input keyevent 24 24 24",
+        client_module._STREAM_MUSIC_COMMAND,
+        "input keyevent 25 25",
+        client_module._STREAM_MUSIC_COMMAND,
+    ]
+
+
+async def test_set_volume_chunks_large_deltas() -> None:
+    transport = FakeTransport(
+        lambda cmd: (
+            "- STREAM_MUSIC:\n   Muted: false\n   streamVolume:10\n"
+            if cmd.startswith("dumpsys audio")
+            else ""
+        )
+    )
+    await make_client(transport).async_set_volume(35)
+    assert transport.commands == [
+        client_module._STREAM_MUSIC_COMMAND,
+        "input keyevent " + " ".join(["24"] * 20),
+        "input keyevent " + " ".join(["24"] * 5),
+    ]
 
 
 @pytest.mark.parametrize("level", [-1, 101, True, 1.5, "5"])
@@ -349,14 +395,43 @@ async def test_set_volume_reports_errors() -> None:
         await make_client(transport).async_set_volume(10)
 
 
-async def test_set_mute_and_unmute() -> None:
+async def test_set_mute_and_unmute_fallback() -> None:
     transport = FakeTransport()
     client = make_client(transport)
     await client.async_set_mute(True)
     await client.async_set_mute(False)
     assert transport.commands == [
+        client_module._STREAM_MUSIC_COMMAND,
         "cmd media_session volume --stream 3 --adj mute",
+        client_module._STREAM_MUSIC_COMMAND,
         "cmd media_session volume --stream 3 --adj unmute",
+    ]
+
+
+async def test_set_mute_toggles_keyevent_only_when_needed() -> None:
+    muted = False
+
+    def handler(cmd: str) -> str:
+        if cmd.startswith("dumpsys audio"):
+            return (
+                f"- STREAM_MUSIC:\n   Muted: {'true' if muted else 'false'}\n   streamVolume:20\n"
+            )
+        return ""
+
+    transport = FakeTransport(handler)
+    client = make_client(transport)
+    await client.async_set_mute(False)
+    await client.async_set_mute(True)
+    muted = True
+    await client.async_set_mute(True)
+    await client.async_set_mute(False)
+    assert transport.commands == [
+        client_module._STREAM_MUSIC_COMMAND,
+        client_module._STREAM_MUSIC_COMMAND,
+        "input keyevent 164",
+        client_module._STREAM_MUSIC_COMMAND,
+        client_module._STREAM_MUSIC_COMMAND,
+        "input keyevent 164",
     ]
 
 
