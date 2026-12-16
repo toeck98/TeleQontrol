@@ -51,9 +51,10 @@ NOT_LOADED = ha_stub.ConfigEntryState.NOT_LOADED
 PLATFORM_COUNTS = {
     "media_player": 1,
     "number": 4,
-    "select": 3,
-    "sensor": 3,
-    "binary_sensor": 3,
+    "select": 4,
+    "sensor": 2,
+    "binary_sensor": 1,
+    "switch": 2,
     "button": 2,
 }
 
@@ -127,6 +128,7 @@ def test_package_exports() -> None:
         "select",
         "sensor",
         "binary_sensor",
+        "switch",
         "button",
     )
 

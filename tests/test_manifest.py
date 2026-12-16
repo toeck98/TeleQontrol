@@ -15,10 +15,11 @@ from typing import Any
 import pytest
 
 from custom_components.teleqontrol import DOMAIN, const
-from custom_components.teleqontrol.api import TCL_MT9653_A14_PROFILE
+from custom_components.teleqontrol.api import TCL_MT9653_A14_PROFILE, SettingKind
 from custom_components.teleqontrol.api.profiles.mt9653_a14 import (
     COLOR_TEMPERATURES,
     MOTION_CLARITY_MODES,
+    PICTURE_MODES,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -142,6 +143,7 @@ def test_platforms_exist_as_modules() -> None:
         "select",
         "sensor",
         "binary_sensor",
+        "switch",
         "button",
     )
     for platform in const.PLATFORMS:
@@ -201,8 +203,14 @@ def test_german_translation_is_really_translated() -> None:
         "config.step.reconfigure.data.port",
         "entity.button.wake_on_lan.name",
         "entity.binary_sensor.earc.name",
-        "entity.binary_sensor.vrr.name",
-        "entity.binary_sensor.allm.name",
+        "entity.switch.vrr.name",
+        "entity.switch.allm.name",
+        "entity.select.picture_mode.state.standard",
+        "entity.select.picture_mode.state.sport",
+        "entity.select.picture_mode.state.pc",
+        "entity.select.picture_mode.state.intelligent",
+        "entity.select.picture_mode.state.imax",
+        "entity.select.picture_mode.state.filmmaker",
         "entity.select.color_temperature.state.standard",
         "entity.select.color_temperature.state.warm",
         "entity.select.color_temperature.state.warm_1",
@@ -246,12 +254,14 @@ def test_every_translation_key_used_in_code_exists() -> None:
     for source in INTEGRATION.glob("*.py"):
         used |= set(re.findall(r'translation_key\s*=\s*"(\w+)"', source.read_text("utf-8")))
     # Setting-driven entities take their translation key from the profile setting key
-    # (number/select) or from ``const.BINARY_SENSOR_TRANSLATION_KEYS`` (binary sensors).
+    # (number/select), from ``const.SWITCH_TRANSLATION_KEYS`` (switches) or from
+    # ``const.BINARY_SENSOR_TRANSLATION_KEYS`` (binary sensors).
     used |= {
         spec.key
         for spec in TCL_MT9653_A14_PROFILE.verified_settings()
-        if spec.setter_tx is not None
+        if spec.setter_tx is not None and spec.kind is not SettingKind.BOOL
     }
+    used |= set(const.SWITCH_TRANSLATION_KEYS.values())
     used |= set(const.BINARY_SENSOR_TRANSLATION_KEYS.values())
     assert used, "the scan must find the translation keys"
     assert used <= exceptions | entities, used - (exceptions | entities)
@@ -279,6 +289,7 @@ EXPECTED_SERVICES = {
         "device_id",
         "entry_id",
         "backlight",
+        "picture_mode",
         "brightness",
         "contrast",
         "sharpness",
@@ -363,6 +374,7 @@ def test_service_options_match_the_profile_enums() -> None:
     yaml = pytest.importorskip("yaml")
     fields = yaml.safe_load(SERVICES_YAML.read_text("utf-8"))["apply_picture_preset"]["fields"]
     expected = {
+        "picture_mode": list(PICTURE_MODES.values()),
         "color_temperature": list(COLOR_TEMPERATURES.values()),
         "motion_clarity": list(MOTION_CLARITY_MODES.values()),
     }

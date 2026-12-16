@@ -123,6 +123,20 @@
           "custom": "Custom",
           "24p_film": "24p film"
         }
+      },
+      "picture_mode": {
+        "name": "Picture mode",
+        "state": {
+          "standard": "Standard",
+          "dynamic": "Dynamic",
+          "movie": "Movie",
+          "sport": "Sport",
+          "game": "Game",
+          "pc": "PC",
+          "intelligent": "Intelligent",
+          "imax": "IMAX",
+          "filmmaker": "Filmmaker Mode"
+        }
       }
     },
     "sensor": {
@@ -141,15 +155,14 @@
       },
       "vrr_refresh_rate": {
         "name": "VRR refresh rate"
-      },
-      "picture_mode": {
-        "name": "Picture mode"
       }
     },
     "binary_sensor": {
       "earc": {
         "name": "eARC"
-      },
+      }
+    },
+    "switch": {
       "vrr": {
         "name": "VRR"
       },
@@ -238,6 +251,10 @@
         "backlight": {
           "name": "Backlight",
           "description": "Backlight level (0 to 100)."
+        },
+        "picture_mode": {
+          "name": "Picture mode",
+          "description": "Picture mode preset, for example movie or game. It is applied first, so the other values of the preset override the ones stored for that mode."
         },
         "brightness": {
           "name": "Brightness",

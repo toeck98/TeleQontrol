@@ -956,9 +956,22 @@ async def test_number_setting_rejects_bool() -> None:
         await client.async_set_setting("brightness", True, allow_unverified=True)
 
 
-@pytest.mark.parametrize(
-    "key", ["earc_status", "hdr_mode", "picture_mode", "vrr_mode", "allm_mode"]
-)
+async def test_verified_picture_mode_and_gaming_setters_match_live_commands() -> None:
+    transport = FakeTransport(lambda command: parcel(1))
+    client = make_client(transport)
+    assert await client.async_set_setting("picture_mode", 19) is True
+    assert await client.async_set_setting("vrr_mode", False) is True
+    assert await client.async_set_setting("vrr_mode", True) is True
+    assert await client.async_set_setting("allm_mode", False) is True
+    assert transport.commands == [
+        "service call tcl_tv_display 26 i32 0 i32 19 i32 2 i32 2",
+        "service call tcl_tv_display 124 i32 0 i32 0 i32 2",
+        "service call tcl_tv_display 124 i32 0 i32 1 i32 2",
+        "service call tcl_tv_display 126 i32 0 i32 0 i32 2",
+    ]
+
+
+@pytest.mark.parametrize("key", ["earc_status", "hdr_mode"])
 async def test_read_only_setting_cannot_be_written(key: str) -> None:
     transport = FakeTransport(lambda command: parcel(1))
     with pytest.raises(UnsupportedFeatureError, match="read-only"):

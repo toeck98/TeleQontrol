@@ -124,22 +124,31 @@ Live gelesene Getter: Brightness `50`, Contrast `100`, Sharpness `10` (je `getX(
 |---|---|---|---|---|---|---|---|---|
 | `standard` | `dynamic` | `movie` | `sport` | `game` | `pc` | `intelligent` | `imax` | `filmmaker` |
 
-Der Setter (TX 26, `setPictureMode(I, I, I, I) -> Z`) wurde noch **nicht** per Schreibtest
-verifiziert; `picture_mode` ist deshalb im Profil `verified=True` **ohne Setter**
-(`setter_tx=None`): der Getter wird gepollt und in HA als Diagnose-Sensor angezeigt, Schreibzugriffe
-sind nicht möglich. Sobald der Setter write-verifiziert ist, wird `setter_tx=26` ergänzt.
+**Setter (live verifiziert, TX 26, `setPictureMode(I, I, I, I) -> Z`):**
+```bash
+service call tcl_tv_display 26 i32 0 i32 <MODE> i32 2 i32 2
+# Live verifiziert: 19 -> 19, 21 -> 21
+```
+Layout: `applyType (EN_APPLY_CURRENT = 0)`, `Mode-ID`, `EnPicModeField (EN_PIC_MODE_FIELD_NORMAL = 2)`,
+`actType (EN_TCL_ACT_EXEC_SAVE = 2)`. Im Profil: `setter_tx=26`, `setter_prefix_args=(0,)`,
+`setter_suffix_args=(2, 2)`. In HA erscheint `picture_mode` deshalb als Select (nicht mehr als Sensor).
 
-`VrrMode` (TX 125) und `AllmMode` (TX 127) (`getX(I) -> I`): beim Umschalten des GameMode live als
-echte 0/1-Booleans verifiziert (1 ↔ 0). Im Profil `verified=True` mit `setter_tx=None`
-(Read-Only, Diagnose-Binary-Sensoren in HA); die Setter (TX 124 / 126) sind noch ungetestet.
+`VrrMode` (TX 125 / Setter TX 124) und `AllmMode` (TX 127 / Setter TX 126) (`getX(I) -> I`,
+`setX(I, I, I) -> Z`): Getter beim Umschalten des GameMode live als echte 0/1-Booleans verifiziert;
+**Setter live verifiziert** (1 → 0 → 1):
+```bash
+service call tcl_tv_display 124 i32 0 i32 <0|1> i32 2   # VRR
+service call tcl_tv_display 126 i32 0 i32 <0|1> i32 2   # ALLM
+```
+Im Profil `verified=True`, `setter_prefix_args=(0,)`, `setter_suffix_args=(2,)`; in HA sind es Switches.
 
 `LocalDimming` (TX 97, `getLocalDimming() -> I`): beim Wechsel des Bildmodus wurde live ein
 Wechsel zwischen den Werten **1** und **3** beobachtet – `1` bei *Spiel*/*PC*, `3` bei
 *Kino*/*Filmmaker*/*Standard*. Eine Namenszuordnung der Werte steht noch aus, daher gibt es
 noch keine Enum-Map; der Setter (TX 96) ist unverifiziert.
 
-Noch **nicht** verifiziert: der Setter von `picture_mode` (TX 26) und `local_dimming` (TX 96)
-sowie die Namen der `local_dimming`-Werte.
+Noch **nicht** verifiziert: der Setter von `local_dimming` (TX 96) sowie die Namen der
+`local_dimming`-Werte.
 
 **VRR-Refresh-Rate (`TX 147`, `getVrrRefreshRate() -> F`):** liefert die Bitfolge eines float32.
 ```bash

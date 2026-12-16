@@ -123,6 +123,20 @@
           "custom": "Benutzerdefiniert",
           "24p_film": "24p-Film"
         }
+      },
+      "picture_mode": {
+        "name": "Bildmodus",
+        "state": {
+          "standard": "Standard",
+          "dynamic": "Dynamisch",
+          "movie": "Kino",
+          "sport": "Sport",
+          "game": "Spiel",
+          "pc": "PC",
+          "intelligent": "Intelligent",
+          "imax": "IMAX",
+          "filmmaker": "Filmmaker Mode"
+        }
       }
     },
     "sensor": {
@@ -141,15 +155,14 @@
       },
       "vrr_refresh_rate": {
         "name": "VRR-Bildwiederholrate"
-      },
-      "picture_mode": {
-        "name": "Bildmodus"
       }
     },
     "binary_sensor": {
       "earc": {
         "name": "eARC"
-      },
+      }
+    },
+    "switch": {
       "vrr": {
         "name": "VRR"
       },
@@ -238,6 +251,10 @@
         "backlight": {
           "name": "Hintergrundbeleuchtung",
           "description": "Helligkeit der Hintergrundbeleuchtung (0 bis 100)."
+        },
+        "picture_mode": {
+          "name": "Bildmodus",
+          "description": "Bildmodus-Voreinstellung, zum Beispiel Kino oder Spiel. Er wird zuerst gesetzt, die übrigen Werte des Presets überschreiben die für diesen Modus gespeicherten."
         },
         "brightness": {
           "name": "Helligkeit",
