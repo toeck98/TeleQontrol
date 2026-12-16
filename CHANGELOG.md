@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/toeck98/TeleQontrol/compare/v0.1.2...v0.1.3) (2026-12-16)
+
+
+### Features
+
+* add TeleQontrol brand icon (256x256 and 512x512) ([bda6b37](https://github.com/toeck98/TeleQontrol/commit/bda6b3755a3b57717a0fb87c04c207aec61da12e))
+
 ## [0.1.2](https://github.com/toeck98/TeleQontrol/compare/v0.1.1...v0.1.2) (2026-12-16)
 
 
