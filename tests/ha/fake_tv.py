@@ -103,6 +103,7 @@ class FakeTv:
         volume: int = 20,
         muted: bool = False,
         active_hw: str = "HW16",
+        input_signal: bool = True,
     ) -> None:
         self.host = host
         self.serial = serial
@@ -113,6 +114,7 @@ class FakeTv:
         self.volume = volume
         self.muted = muted
         self.active_hw = active_hw
+        self.input_signal = input_signal
         self.picture: dict[str, int] = dict(_DEFAULT_SETTINGS)
         self.vrr_refresh_rate = 120.0
         self.sleep_delay = False
@@ -171,6 +173,9 @@ class FakeTv:
             f"{picture}"
             f"@@TQ:vrr@@\n{float_parcel(self.vrr_refresh_rate)}\n"
             "@@TQ:input@@\n"
+            "  inputMap: inputId -> TvInputState\n"
+            f"    {service}/{self.active_hw}: info: TvInputInfo{{id={service}/{self.active_hw}}};"
+            f" state: {0 if self.input_signal else 1}\n"
             f"  mainSessionToken: {binder_ref}\n"
             "  sessionStateMap:\n"
             f"    inputId: {service}/{self.active_hw}\n"

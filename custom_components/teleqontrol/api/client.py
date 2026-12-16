@@ -49,6 +49,10 @@ _MAIN_TOKEN_RE = re.compile(r"mainSessionToken:\s*(android\.os\.Binder@[0-9A-Fa-
 _SESSION_MAP_RE = re.compile(r"sessionStateMap:")
 _ENTRY_INPUT_RE = re.compile(r"^\s*inputId:\s*(\S+)")
 _ENTRY_TOKEN_RE = re.compile(r"^\s*sessionToken:\s*(android\.os\.Binder@[0-9A-Fa-f]+)")
+_INPUT_STATE_RE = re.compile(
+    r"^\s*([A-Za-z][\w.]*/\.?[\w.$]+/HW\d+):\s*info:.*?;\s*state:\s*(\d+)",
+    re.MULTILINE,
+)
 _STREAM_MUSIC_RE = re.compile(
     r"-\s*STREAM_MUSIC:(.*?)(?=^\s*-\s*STREAM_\w+:|\Z)", re.DOTALL | re.MULTILINE
 )
@@ -122,6 +126,16 @@ def parse_active_input(text: str) -> str | None:
         if entry.get("token") == main.group(1) and "input" in entry:
             return entry["input"]
     return None
+
+
+def parse_input_states(text: str) -> dict[str, int]:
+    """Return ``{input_id: state_code}`` from the ``inputMap`` of ``dumpsys tv_input``.
+
+    Android ``TvInputManager`` state codes: ``0`` = ``INPUT_STATE_CONNECTED``
+    (active signal), ``1`` = ``INPUT_STATE_CONNECTED_STANDBY``, ``2`` =
+    ``INPUT_STATE_DISCONNECTED``.
+    """
+    return {match.group(1): int(match.group(2)) for match in _INPUT_STATE_RE.finditer(text)}
 
 
 def parse_stream_music(text: str) -> tuple[int | None, bool | None]:
@@ -403,11 +417,18 @@ class TclTvClient:
         settings: dict[str, int | bool] = {}
         backlight: int | None = None
         active_input: str | None = None
+        input_signal: bool | None = None
         volume: int | None = None
         is_muted: bool | None = None
         vrr_refresh_rate: float | None = None
         if power is PowerState.ON:
-            active_input = parse_active_input(sections.get("input", ""))
+            input_dump = sections.get("input", "")
+            active_input = parse_active_input(input_dump)
+            if active_input is not None:
+                input_states = parse_input_states(input_dump)
+                state_code = input_states.get(active_input)
+                if state_code is not None:
+                    input_signal = state_code == 0
             volume, is_muted = parse_stream_music(sections.get("audio", ""))
             vrr_refresh_rate = self._parse_vrr(sections.get("vrr"))
             for spec in profile.verified_settings():
@@ -428,6 +449,7 @@ class TclTvClient:
             wakefulness=wakefulness,
             backlight=backlight,
             active_input=active_input,
+            input_signal=input_signal,
             volume=volume,
             is_muted=is_muted,
             vrr_refresh_rate=vrr_refresh_rate,

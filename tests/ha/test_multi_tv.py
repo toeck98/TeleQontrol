@@ -14,7 +14,7 @@ from tests.ha.fake_tv import FakeTv, Fleet, make_mac
 from tests.ha.helpers import HOST_1, HOST_2, make_entry, setup_entry
 
 PLATFORMS = ("media_player", "number", "select", "sensor", "binary_sensor", "switch", "button")
-C7K_ENTITY_COUNT = 1 + 4 + 4 + 2 + 1 + 2 + 2
+C7K_ENTITY_COUNT = 1 + 4 + 4 + 2 + 2 + 2 + 2
 """media_player + numbers + selects + sensors + binary sensors + switches + buttons of one C7K."""
 
 
@@ -164,7 +164,7 @@ async def test_generic_tv_only_gets_the_base_entities(hass: Any, fleet: Fleet) -
         "number": (4, 0),
         "select": (4, 1),
         "sensor": (2, 0),
-        "binary_sensor": (1, 0),
+        "binary_sensor": (2, 0),
         "switch": (2, 0),
         "button": (2, 2),
     }

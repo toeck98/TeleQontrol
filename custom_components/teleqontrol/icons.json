@@ -39,6 +39,9 @@
     "binary_sensor": {
       "earc": {
         "default": "mdi:audio-video"
+      },
+      "hdmi_signal": {
+        "default": "mdi:video-input-hdmi"
       }
     },
     "switch": {
