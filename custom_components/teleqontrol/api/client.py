@@ -59,7 +59,10 @@ _AWAKE_STATES = frozenset({"Awake", "Dreaming"})
 _DISPLAY_SERVICE = "tcl_tv_display"
 _MUSIC_STREAM = 3
 _MAX_VOLUME = 100
+_KEYCODE_VOLUME_UP = 24
+_KEYCODE_VOLUME_DOWN = 25
 _KEYCODE_VOLUME_MUTE = 164
+_VOLUME_STEP_CHUNK = 20
 _STREAM_MUSIC_COMMAND = "dumpsys audio | grep -A 10 'STREAM_MUSIC:'"
 _WAKEFULNESS_COMMAND = "dumpsys power | grep -m1 mWakefulness="
 _ZERO_MAC = "00:00:00:00:00:00"
@@ -604,16 +607,50 @@ class TclTvClient:
             raise TeleQontrolError(f"could not change volume: {' '.join(output.split())[:80]}")
 
     async def async_set_volume(self, level: int) -> None:
-        """Set the music stream volume (0..100)."""
+        """Set the music stream volume (0..100).
+
+        Reads the current ``STREAM_MUSIC`` level and steps to ``level`` using
+        batched ``input keyevent`` calls (24/25), because TCL Android 14
+        silently ignores ``cmd media_session volume --set``. Falls back to
+        ``cmd media_session volume --set`` only if the current level cannot be
+        read.
+        """
         if isinstance(level, bool) or not isinstance(level, int):
             raise ValueError("volume must be an integer")
         if not 0 <= level <= _MAX_VOLUME:
             raise ValueError(f"volume must be between 0 and {_MAX_VOLUME}")
-        await self._media_volume("--set", str(level))
+        async with self._op_lock:
+            current, _ = parse_stream_music(await self._run(_STREAM_MUSIC_COMMAND, _POLL_TIMEOUT))
+            if current is None:
+                await self._media_volume("--set", str(level))
+                return
+            delta = level - current
+            if delta == 0:
+                return
+            keycode = _KEYCODE_VOLUME_UP if delta > 0 else _KEYCODE_VOLUME_DOWN
+            remaining = abs(delta)
+            while remaining > 0:
+                batch = min(remaining, _VOLUME_STEP_CHUNK)
+                keys = " ".join([str(keycode)] * batch)
+                await self._run(f"input keyevent {keys}")
+                remaining -= batch
 
     async def async_set_mute(self, muted: bool) -> None:
-        """Mute or unmute the music stream."""
-        await self._media_volume("--adj", "mute" if muted else "unmute")
+        """Mute or unmute the music stream.
+
+        Checks the current ``STREAM_MUSIC`` mute state and sends
+        ``KEYCODE_VOLUME_MUTE`` (164) when a change is needed, falling back to
+        ``cmd media_session volume --adj`` if the current state is unavailable.
+        """
+        async with self._op_lock:
+            _, current_muted = parse_stream_music(
+                await self._run(_STREAM_MUSIC_COMMAND, _POLL_TIMEOUT)
+            )
+            if current_muted is None:
+                await self._media_volume("--adj", "mute" if muted else "unmute")
+                return
+            if current_muted != muted:
+                await self.async_send_keyevent(_KEYCODE_VOLUME_MUTE)
 
     async def async_mute_toggle(self) -> None:
         """Toggle mute via the volume-mute keyevent."""
