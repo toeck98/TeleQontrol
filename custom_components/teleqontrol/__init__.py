@@ -51,6 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TeleQontrolConfigEntry) 
     from .api import TclTvClient, TeleQontrolError, TvAuthError, TvUnreachableError
     from .coordinator import TeleQontrolCoordinator, TeleQontrolRuntimeData, get_option
     from .identity import identity_from_data, identity_to_data, profile_from_data
+    from .services import async_register_services
 
     key_path = await async_ensure_adb_key(hass, entry.data)
     client = TclTvClient(
@@ -91,6 +92,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TeleQontrolConfigEntry) 
     )
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, list(PLATFORMS))
+    async_register_services(hass)
     return True
 
 
@@ -118,9 +120,19 @@ async def _async_update_listener(hass: HomeAssistant, entry: TeleQontrolConfigEn
 
 async def async_unload_entry(hass: HomeAssistant, entry: TeleQontrolConfigEntry) -> bool:
     """Unload one TV: platforms first, then its coordinator and ADB connection."""
+    from homeassistant.config_entries import ConfigEntryState
+
+    from .services import async_unregister_services
+
     unload_ok: bool = await hass.config_entries.async_unload_platforms(entry, list(PLATFORMS))
     if unload_ok:
         runtime = entry.runtime_data
         await runtime.coordinator.async_shutdown()
         await runtime.client.async_close()
+        # The domain actions are shared by all TVs: keep them while another TV is loaded.
+        if not any(
+            other.entry_id != entry.entry_id and other.state is ConfigEntryState.LOADED
+            for other in hass.config_entries.async_entries(DOMAIN)
+        ):
+            async_unregister_services(hass)
     return unload_ok

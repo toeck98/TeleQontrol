@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import time
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -206,12 +206,37 @@ class TeleQontrolCoordinator(DataUpdateCoordinator[TclTvState]):
     async def async_set_setting(self, key: str, value: int | bool) -> None:
         """Write a verified profile setting and update the state optimistically."""
         await self._run(self.client.async_set_setting(key, value))
-        if self.data is not None:
-            changes: dict[str, Any] = {"settings": {**self.data.settings, key: value}}
-            if key == "backlight":
-                changes["backlight"] = int(value)
-            self._optimistic(**changes)
+        self._optimistic_settings({key: value})
         await self.async_request_refresh()
+
+    async def async_apply_settings(self, values: Mapping[str, int | bool]) -> None:
+        """Write several verified settings in order, then refresh exactly once.
+
+        Settings written before a failure stay applied (and are published); the error is
+        re-raised after the single refresh.
+        """
+        applied: dict[str, int | bool] = {}
+        try:
+            for key, value in values.items():
+                await self._run(self.client.async_set_setting(key, value))
+                applied[key] = value
+        finally:
+            if applied:
+                self._optimistic_settings(applied)
+                await self.async_request_refresh()
+
+    async def async_send_keyevent(self, keycode: int) -> None:
+        """Send an arbitrary Android keycode, then refresh once."""
+        await self._run(self.client.async_send_keyevent(keycode))
+        await self.async_request_refresh()
+
+    def _optimistic_settings(self, values: Mapping[str, int | bool]) -> None:
+        if self.data is None:
+            return
+        changes: dict[str, Any] = {"settings": {**self.data.settings, **values}}
+        if "backlight" in values:
+            changes["backlight"] = int(values["backlight"])
+        self._optimistic(**changes)
 
     async def async_set_backlight(self, level: int) -> None:
         """Set the backlight (0..100)."""

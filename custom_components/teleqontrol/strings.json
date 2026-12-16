@@ -184,6 +184,74 @@
     },
     "unknown_option": {
       "message": "Unknown option: {option}"
+    },
+    "unknown_target": {
+      "message": "No loaded TeleQontrol TV matches the target: {target}"
+    },
+    "no_loaded_tv": {
+      "message": "No TeleQontrol TV is loaded."
+    },
+    "invalid_keycode": {
+      "message": "Invalid key code: {keycode}. Use a number from 1 to 65535."
+    },
+    "empty_preset": {
+      "message": "Specify at least one picture setting."
+    },
+    "unsupported_setting": {
+      "message": "{tv} ({profile}) does not support the setting {setting}."
+    },
+    "invalid_setting_value": {
+      "message": "{value} is not a valid value for {setting} on {tv}."
+    }
+  },
+  "services": {
+    "send_keyevent": {
+      "name": "Send key event",
+      "description": "Sends an Android key code to one or more TVs, like a press on the remote control. Without a target all TeleQontrol TVs are addressed.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optional: the TeleQontrol entry of the TV to address, as an alternative or addition to the device target."
+        },
+        "keycode": {
+          "name": "Key code",
+          "description": "Android key code (1 to 65535), for example 85 for play/pause."
+        }
+      }
+    },
+    "apply_picture_preset": {
+      "name": "Apply picture preset",
+      "description": "Applies several picture settings to one or more TVs at once. At least one setting is required; each TV is refreshed once afterwards.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Optional: the TeleQontrol entry of the TV to address, as an alternative or addition to the device target."
+        },
+        "backlight": {
+          "name": "Backlight",
+          "description": "Backlight level (0 to 100)."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "Picture brightness (0 to 100)."
+        },
+        "contrast": {
+          "name": "Contrast",
+          "description": "Picture contrast (0 to 100)."
+        },
+        "sharpness": {
+          "name": "Sharpness",
+          "description": "Picture sharpness (0 to 100)."
+        },
+        "color_temperature": {
+          "name": "Color temperature",
+          "description": "Color temperature preset, for example warm."
+        },
+        "motion_clarity": {
+          "name": "Motion clarity",
+          "description": "Motion clarity mode, for example off or low."
+        }
+      }
     }
   }
 }

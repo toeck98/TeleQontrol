@@ -1,0 +1,99 @@
+send_keyevent:
+  target:
+    device:
+      integration: teleqontrol
+  fields:
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: teleqontrol
+    keycode:
+      required: true
+      example: 85
+      selector:
+        number:
+          min: 1
+          max: 65535
+          mode: box
+
+apply_picture_preset:
+  target:
+    device:
+      integration: teleqontrol
+  fields:
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: teleqontrol
+    backlight:
+      required: false
+      example: 80
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: slider
+    brightness:
+      required: false
+      example: 50
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          mode: slider
+    contrast:
+      required: false
+      example: 100
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          mode: slider
+    sharpness:
+      required: false
+      example: 10
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          mode: slider
+    color_temperature:
+      required: false
+      example: warm
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - cool
+            - standard
+            - warm
+            - personal
+            - custom_1
+            - cool_1
+            - cool_2
+            - cool_3
+            - cool_4
+            - warm_1
+            - warm_2
+            - warm_3
+            - warm_4
+    motion_clarity:
+      required: false
+      example: "off"
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - "off"
+            - low
+            - mid
+            - high
+            - custom
+            - 24p_film

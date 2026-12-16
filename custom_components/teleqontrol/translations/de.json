@@ -184,6 +184,74 @@
     },
     "unknown_option": {
       "message": "Unbekannte Option: {option}"
+    },
+    "unknown_target": {
+      "message": "Kein geladener TeleQontrol-Fernseher passt zum Ziel: {target}"
+    },
+    "no_loaded_tv": {
+      "message": "Es ist kein TeleQontrol-Fernseher geladen."
+    },
+    "invalid_keycode": {
+      "message": "Ungültiger Tastencode: {keycode}. Verwende eine Zahl von 1 bis 65535."
+    },
+    "empty_preset": {
+      "message": "Gib mindestens eine Bildeinstellung an."
+    },
+    "unsupported_setting": {
+      "message": "{tv} ({profile}) unterstützt die Einstellung {setting} nicht."
+    },
+    "invalid_setting_value": {
+      "message": "{value} ist kein gültiger Wert für {setting} bei {tv}."
+    }
+  },
+  "services": {
+    "send_keyevent": {
+      "name": "Tastenbefehl senden",
+      "description": "Sendet einen Android-Tastencode an einen oder mehrere Fernseher, wie ein Tastendruck auf der Fernbedienung. Ohne Ziel werden alle TeleQontrol-Fernseher angesprochen.",
+      "fields": {
+        "entry_id": {
+          "name": "Konfigurationseintrag",
+          "description": "Optional: der TeleQontrol-Eintrag des anzusprechenden Fernsehers, alternativ oder zusätzlich zum Geräteziel."
+        },
+        "keycode": {
+          "name": "Tastencode",
+          "description": "Android-Tastencode (1 bis 65535), zum Beispiel 85 für Wiedergabe/Pause."
+        }
+      }
+    },
+    "apply_picture_preset": {
+      "name": "Bildvoreinstellung anwenden",
+      "description": "Wendet mehrere Bildeinstellungen gleichzeitig auf einen oder mehrere Fernseher an. Mindestens eine Einstellung ist erforderlich; jeder Fernseher wird anschließend einmal aktualisiert.",
+      "fields": {
+        "entry_id": {
+          "name": "Konfigurationseintrag",
+          "description": "Optional: der TeleQontrol-Eintrag des anzusprechenden Fernsehers, alternativ oder zusätzlich zum Geräteziel."
+        },
+        "backlight": {
+          "name": "Hintergrundbeleuchtung",
+          "description": "Helligkeit der Hintergrundbeleuchtung (0 bis 100)."
+        },
+        "brightness": {
+          "name": "Helligkeit",
+          "description": "Bildhelligkeit (0 bis 100)."
+        },
+        "contrast": {
+          "name": "Kontrast",
+          "description": "Bildkontrast (0 bis 100)."
+        },
+        "sharpness": {
+          "name": "Schärfe",
+          "description": "Bildschärfe (0 bis 100)."
+        },
+        "color_temperature": {
+          "name": "Farbtemperatur",
+          "description": "Voreinstellung der Farbtemperatur, zum Beispiel warm."
+        },
+        "motion_clarity": {
+          "name": "Bewegungsschärfe",
+          "description": "Modus der Bewegungsschärfe, zum Beispiel off oder low."
+        }
+      }
     }
   }
 }

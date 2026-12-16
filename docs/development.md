@@ -75,6 +75,20 @@ nichts. Nur der ADB-Schlüssel ist gemeinsam: `<ha_config>/.storage/teleqontrol/
 damit der Protokoll-Core (`api/`, `scripts/c7k_probe.py`) ohne Home Assistant importierbar bleibt;
 `tests/test_manifest.py` prüft das per AST.
 
+### Diagnostics und Domain-Actions (Phase 5)
+
+| Modul | Aufgabe |
+|---|---|
+| `diagnostics.py` | `async_get_config_entry_diagnostics`: Entry, Profil (verifizierte/unverifizierte Settings), State, Eingänge; schwärzt `host`, `mac`, `serial`, `adb_key_path`, `unique_id` per `async_redact_data` |
+| `services.py` / `services.yaml` | Actions `send_keyevent` und `apply_picture_preset`; Ziele `device_id` (Device Registry → Config Entries) und/oder `entry_id`, ohne Ziel alle geladenen TVs |
+
+Die Actions gehören zur Domain, nicht zu einem Entry: `async_setup_entry` registriert sie idempotent,
+`async_unload_entry` meldet sie nur ab, wenn kein weiterer TeleQontrol-Entry geladen ist (Entladen von TV 1
+darf TV 2 nicht die Actions nehmen). `apply_picture_preset` validiert alle Ziel-TVs gegen ihr `DeviceProfile`,
+bevor geschrieben wird, und löst pro TV genau einen Refresh aus (`coordinator.async_apply_settings`).
+Neue Action-Felder müssen in `services.yaml`, `strings.json` und beiden `translations/*.json` stehen
+(`tests/test_manifest.py` prüft das). `services.yaml` wird mit PyYAML (Dev-Extra) zusätzlich strukturell geprüft.
+
 ### Tests ohne Home Assistant
 
 `tests/ha/ha_stub.py` stellt leichtgewichtige HA-Stubs bereit (Config Entries samt Setup/Reload,
