@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/toeck98/TeleQontrol/compare/v0.1.3...v0.1.4) (2026-12-16)
+
+
+### Features
+
+* make picture mode, VRR and ALLM controllable via select and switch platforms ([73c2d23](https://github.com/toeck98/TeleQontrol/commit/73c2d23a1215bf8a6896dec222c16e442cd20ea0))
+* make picture mode, VRR and ALLM controllable via select and switch platforms ([66ab547](https://github.com/toeck98/TeleQontrol/commit/66ab547575b12b3c4aef2d5f998a4af521bb1015))
+
 ## [0.1.3](https://github.com/toeck98/TeleQontrol/compare/v0.1.2...v0.1.3) (2026-12-16)
 
 
