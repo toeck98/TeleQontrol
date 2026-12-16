@@ -13,9 +13,9 @@ from tests.ha import ha_stub
 from tests.ha.fake_tv import FakeTv, Fleet, make_mac
 from tests.ha.helpers import HOST_1, HOST_2, make_entry, setup_entry
 
-PLATFORMS = ("media_player", "number", "select", "sensor", "binary_sensor", "button")
-C7K_ENTITY_COUNT = 1 + 4 + 3 + 3 + 3 + 2
-"""media_player + numbers + selects + sensors + binary sensors + buttons of one C7K."""
+PLATFORMS = ("media_player", "number", "select", "sensor", "binary_sensor", "switch", "button")
+C7K_ENTITY_COUNT = 1 + 4 + 4 + 2 + 1 + 2 + 2
+"""media_player + numbers + selects + sensors + binary sensors + switches + buttons of one C7K."""
 
 
 class TwoTvs:
@@ -124,6 +124,19 @@ async def test_picture_commands_only_reach_their_own_tv(two_tvs: TwoTvs) -> None
     assert two_tvs.tv2.picture["color_temperature"] == 1
 
 
+async def test_switch_and_picture_mode_writes_only_reach_their_own_tv(two_tvs: TwoTvs) -> None:
+    c1 = two_tvs.entry1.runtime_data.coordinator
+    await c1.async_set_setting("vrr_mode", False)
+    await c1.async_set_setting("allm_mode", False)
+    await c1.async_set_setting("picture_mode", 19)
+    assert two_tvs.tv1.picture["vrr_mode"] == 0
+    assert two_tvs.tv1.picture["allm_mode"] == 0
+    assert two_tvs.tv1.picture["picture_mode"] == 19
+    assert two_tvs.tv2.transport.commands == []
+    assert two_tvs.tv2.picture["vrr_mode"] == 1
+    assert two_tvs.tv2.picture["picture_mode"] == 21
+
+
 async def test_generic_tv_only_gets_the_base_entities(hass: Any, fleet: Fleet) -> None:
     """TV 1 (C7K profile) gets every picture/diagnostic entity, TV 2 (generic) none."""
     fleet.add(HOST_1, serial="SN-A", mac=make_mac(1))
@@ -149,9 +162,10 @@ async def test_generic_tv_only_gets_the_base_entities(hass: Any, fleet: Fleet) -
     assert counts == {
         "media_player": (1, 1),
         "number": (4, 0),
-        "select": (3, 1),
-        "sensor": (3, 0),
-        "binary_sensor": (3, 0),
+        "select": (4, 1),
+        "sensor": (2, 0),
+        "binary_sensor": (1, 0),
+        "switch": (2, 0),
         "button": (2, 2),
     }
     generic_ids = {e.unique_id for p in PLATFORMS for e in hass.entities(generic, p)}

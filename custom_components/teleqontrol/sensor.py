@@ -1,4 +1,4 @@
-"""Sensor platform: read-only diagnostics (HDR mode, VRR refresh rate, picture mode)."""
+"""Sensor platform: read-only diagnostics (HDR mode, VRR refresh rate)."""
 
 from __future__ import annotations
 
@@ -38,9 +38,6 @@ async def async_setup_entry(
         entities.append(TeleQontrolHdrModeSensor(coordinator, unique_id, hdr_mode))
     if profile.vrr_refresh_rate_tx is not None:
         entities.append(TeleQontrolVrrRefreshRateSensor(coordinator, unique_id))
-    picture_mode = verified.get("picture_mode")
-    if picture_mode is not None and picture_mode.setter_tx is None:
-        entities.append(TeleQontrolPictureModeSensor(coordinator, unique_id, picture_mode))
     async_add_entities(entities)
 
 
@@ -93,30 +90,3 @@ class TeleQontrolVrrRefreshRateSensor(_DiagnosticSensor):
             return None
         rate: float | None = self.coordinator.data.vrr_refresh_rate
         return rate
-
-
-class TeleQontrolPictureModeSensor(_DiagnosticSensor):
-    """Current picture mode (read-only until the setter is write-verified).
-
-    Deliberately not an ``ENUM`` sensor: SDR picture-mode IDs are not mapped yet and
-    surface as ``mode_<id>``, which Home Assistant would reject for an enum sensor.
-    """
-
-    _attr_translation_key = "picture_mode"
-
-    def __init__(
-        self, coordinator: TeleQontrolCoordinator, unique_id: str, spec: SettingSpec
-    ) -> None:
-        """Create the picture mode sensor."""
-        super().__init__(coordinator, unique_id, "picture_mode")
-        self._enum_map = dict(spec.enum_map)
-
-    @property
-    def native_value(self) -> str | None:
-        """Mapped mode name, ``mode_<id>`` for unmapped IDs, ``None`` in standby."""
-        if not self.is_awake:
-            return None
-        raw = self.coordinator.data.settings.get("picture_mode")
-        if raw is None:
-            return None
-        return self._enum_map.get(int(raw), f"mode_{int(raw)}")

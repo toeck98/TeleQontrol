@@ -10,9 +10,10 @@ Standard-Integrationen wie *Android TV Remote* decken nur Basis-Fernbedienungsfu
 |---|---|
 | `media_player` | Ein/Aus, Lautstärke, Stumm, Eingangsquelle (HDMI 1–4, Live-TV) |
 | `number` | Backlight, Helligkeit, Kontrast, Schärfe (0–100) |
-| `select` | Eingangsquelle, Farbtemperatur, Motion Clarity |
-| `sensor` | Bildmodus, HDR-Modus, VRR-Bildwiederholrate |
-| `binary_sensor` | eARC, VRR, ALLM (Diagnose) |
+| `select` | Eingangsquelle, Bildmodus, Farbtemperatur, Motion Clarity |
+| `switch` | VRR, ALLM |
+| `sensor` | HDR-Modus, VRR-Bildwiederholrate |
+| `binary_sensor` | eARC (Diagnose) |
 | `button` | Wake on LAN, Aktualisieren |
 
 Die Bild-Entitäten richten sich nach dem erkannten **Geräteprofil**: Der TCL C7K bekommt alle oben genannten Entitäten, unbekannte Android-TV-Modelle nur Power, Lautstärke, Eingänge und die Buttons – es werden nie ungeprüfte Systemaufrufe abgesetzt.

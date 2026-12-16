@@ -79,7 +79,7 @@ class TeleQontrolInputSelect(TeleQontrolEntity, SelectEntity):
 
 
 class TeleQontrolSettingSelect(TeleQontrolEntity, SelectEntity):
-    """A verified enum picture setting (colour temperature, motion clarity)."""
+    """A verified enum picture setting (picture mode, colour temperature, motion clarity)."""
 
     def __init__(
         self, coordinator: TeleQontrolCoordinator, unique_id: str, spec: SettingSpec

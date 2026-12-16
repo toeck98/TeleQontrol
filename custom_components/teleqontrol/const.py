@@ -45,17 +45,23 @@ PLATFORMS: Final[tuple[str, ...]] = (
     "select",
     "sensor",
     "binary_sensor",
+    "switch",
     "button",
 )
 """Entity platforms set up for every config entry (one entry = one TV)."""
 
 BINARY_SENSOR_TRANSLATION_KEYS: Final[dict[str, str]] = {
     "earc_status": "earc",
-    "vrr_mode": "vrr",
-    "allm_mode": "allm",
 }
 """Read-only boolean profile settings exposed as diagnostic binary sensors, mapped to
 the translation key of their entity."""
+
+SWITCH_TRANSLATION_KEYS: Final[dict[str, str]] = {
+    "vrr_mode": "vrr",
+    "allm_mode": "allm",
+}
+"""Writable boolean profile settings exposed as switches, mapped to the translation key
+of their entity."""
 
 WOL_PORT: Final = 9
 """UDP port used for the Wake-on-LAN magic packet."""

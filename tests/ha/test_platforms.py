@@ -41,6 +41,7 @@ from custom_components.teleqontrol.api.profiles.mt9653_a14 import (
     COLOR_TEMPERATURES,
     HDR_MODES,
     MOTION_CLARITY_MODES,
+    PICTURE_MODES,
 )
 from custom_components.teleqontrol.const import (
     CONF_ADB_KEY_PATH,
@@ -376,6 +377,7 @@ async def test_no_backlight_number_for_unknown_models(hass: Any, fleet: Fleet) -
     assert len(env.entities("select")) == 1
     assert env.entities("sensor") == []
     assert env.entities("binary_sensor") == []
+    assert env.entities("switch") == []
     assert len(env.entities("button")) == 2
 
 
@@ -669,12 +671,15 @@ async def test_c7k_creates_all_profile_driven_entities(env: Env) -> None:
         return [e.unique_id.removeprefix("SN-TEST-0001_") for e in env.entities(platform)]
 
     assert ids("number") == ["backlight", "brightness", "contrast", "sharpness"]
-    assert ids("select") == ["input_source", "color_temperature", "motion_clarity"]
-    assert ids("sensor") == ["hdr_mode", "vrr_refresh_rate", "picture_mode"]
-    assert ids("binary_sensor") == ["vrr_mode", "allm_mode", "earc_status"]
+    assert ids("select") == ["input_source", "picture_mode", "color_temperature", "motion_clarity"]
+    assert ids("sensor") == ["hdr_mode", "vrr_refresh_rate"]
+    assert ids("binary_sensor") == ["earc_status"]
+    assert ids("switch") == ["vrr_mode", "allm_mode"]
+    # No duplicates: writable settings never remain as read-only diagnostics.
+    assert "picture_mode" not in ids("sensor")
+    assert not {"vrr_mode", "allm_mode"} & set(ids("binary_sensor"))
     # Read-only settings never become writable entities.
-    assert "picture_mode" not in ids("select")
-    assert "vrr_mode" not in ids("number") + ids("select")
+    assert not {"hdr_mode", "earc_status"} & set(ids("select") + ids("switch"))
 
 
 @pytest.mark.parametrize(
@@ -787,30 +792,44 @@ async def test_vrr_refresh_rate_sensor(env: Env) -> None:
     assert sensor.native_value == 60.0
 
 
-async def test_picture_mode_sensor(env: Env) -> None:
-    sensor = find(env, "sensor", "picture_mode")
-    assert sensor.translation_key == "picture_mode"
-    assert sensor.entity_category is EntityCategory.DIAGNOSTIC
-    assert sensor.device_class is None, "SDR IDs are unmapped, so it cannot be an enum sensor"
-    assert sensor.native_value == "game"
+async def test_picture_mode_select(env: Env) -> None:
+    select = find(env, "select", "picture_mode")
+    assert select.translation_key == "picture_mode"
+    assert select.options == list(PICTURE_MODES.values())
+    assert select.available is True
+    assert select.current_option == "game"
+
+    await select.async_select_option("movie")
+    assert env.tv.picture["picture_mode"] == 19
+    assert "service call tcl_tv_display 26 i32 0 i32 19 i32 2 i32 2" in env.tv.transport.commands
+    assert select.current_option == "movie"
 
     env.tv.picture["picture_mode"] = 29
     await refresh(env)
-    assert sensor.native_value == "filmmaker"
+    assert select.current_option == "filmmaker"
     env.tv.picture["picture_mode"] = 3  # unmapped (SDR) ID
     await refresh(env)
-    assert sensor.native_value == "mode_3"
+    assert select.current_option is None
     env.coordinator.data.settings.pop("picture_mode")
-    assert sensor.native_value is None
+    assert select.current_option is None
+
+
+async def test_picture_mode_select_rejects_unknown_options(env: Env) -> None:
+    with pytest.raises(ha_stub.ServiceValidationError) as err:
+        await find(env, "select", "picture_mode").async_select_option("vivid")
+    assert err.value.translation_key == "unknown_option"
+    assert env.tv.picture["picture_mode"] == 21
 
 
 async def test_diagnostic_sensors_are_empty_in_standby(env: Env) -> None:
     env.tv.awake = False
     await refresh(env)
-    for key in ("hdr_mode", "vrr_refresh_rate", "picture_mode"):
+    for key in ("hdr_mode", "vrr_refresh_rate"):
         assert find(env, "sensor", key).native_value is None
-    for key in ("earc_status", "vrr_mode", "allm_mode"):
-        assert find(env, "binary_sensor", key).is_on is None
+    assert find(env, "binary_sensor", "earc_status").is_on is None
+    assert find(env, "select", "picture_mode").current_option is None
+    for key in ("vrr_mode", "allm_mode"):
+        assert find(env, "switch", key).is_on is None
 
 
 async def test_vrr_refresh_rate_sensor_without_reading(env: Env) -> None:
@@ -822,7 +841,7 @@ async def test_vrr_refresh_rate_sensor_without_reading(env: Env) -> None:
 
 @pytest.mark.parametrize(
     ("key", "translation_key", "initial"),
-    [("earc_status", "earc", False), ("vrr_mode", "vrr", True), ("allm_mode", "allm", True)],
+    [("earc_status", "earc", False)],
 )
 async def test_binary_sensors(env: Env, key: str, translation_key: str, initial: bool) -> None:
     sensor = find(env, "binary_sensor", key)
@@ -837,9 +856,45 @@ async def test_binary_sensors(env: Env, key: str, translation_key: str, initial:
     assert sensor.is_on is None
 
 
+@pytest.mark.parametrize(
+    ("key", "translation_key", "setter_tx"),
+    [
+        ("vrr_mode", "vrr", 124),
+        ("allm_mode", "allm", 126),
+    ],
+)
+async def test_setting_switches(env: Env, key: str, translation_key: str, setter_tx: int) -> None:
+    switch = find(env, "switch", key)
+    assert switch.translation_key == translation_key
+    assert switch.is_on is True
+
+    await switch.async_turn_off()
+    assert env.tv.picture[key] == 0
+    assert f"service call tcl_tv_display {setter_tx} i32 0 i32 0 i32 2" in env.tv.transport.commands
+    assert switch.is_on is False
+
+    await switch.async_turn_on()
+    assert env.tv.picture[key] == 1
+    assert f"service call tcl_tv_display {setter_tx} i32 0 i32 1 i32 2" in env.tv.transport.commands
+    assert switch.is_on is True
+
+    env.tv.picture[key] = 0
+    await refresh(env)
+    assert switch.is_on is False
+    env.coordinator.data.settings.pop(key)
+    assert switch.is_on is None
+
+
+async def test_switch_write_fails_cleanly_when_the_tv_is_off(env: Env) -> None:
+    await go_deep_standby(env)
+    with pytest.raises(ha_stub.HomeAssistantError) as err:
+        await find(env, "switch", "vrr_mode").async_turn_off()
+    assert err.value.translation_key == "tv_unreachable"
+
+
 async def test_read_only_settings_are_never_written(env: Env) -> None:
     commands_before = len(env.tv.transport.commands)
-    for key in ("vrr_mode", "allm_mode", "picture_mode", "hdr_mode", "earc_status"):
+    for key in ("hdr_mode", "earc_status"):
         with pytest.raises(ha_stub.HomeAssistantError) as err:
             await env.coordinator.async_set_setting(key, 1)
         assert err.value.translation_key == "command_failed"

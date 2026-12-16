@@ -20,6 +20,9 @@ PASSTHROUGH = "com.tcl.tvinput/.TvPassThroughService"
 TUNER = "com.tcl.tvinput/.TunerInputService"
 _BACKLIGHT_SET = re.compile(r"service call tcl_tv_display 100 i32 0 i32 (\d+) i32 2")
 _PQ_SET = re.compile(r"service call tcl_tv_display (29|31|35|53|76) i32 0 i32 0 i32 (\d+) i32 2")
+_PICTURE_MODE_SET = re.compile(r"service call tcl_tv_display 26 i32 0 i32 (\d+) i32 2 i32 2")
+_BOOL_SET = re.compile(r"service call tcl_tv_display (124|126) i32 0 i32 ([01]) i32 2")
+_BOOL_SETTER_KEYS = {124: "vrr_mode", 126: "allm_mode"}
 _PQ_SETTER_KEYS = {
     29: "brightness",
     31: "contrast",
@@ -205,6 +208,12 @@ class FakeTv:
             return parcel(1)
         if (match := _PQ_SET.fullmatch(command)) is not None:
             self.picture[_PQ_SETTER_KEYS[int(match.group(1))]] = int(match.group(2))
+            return parcel(1)
+        if (match := _PICTURE_MODE_SET.fullmatch(command)) is not None:
+            self.picture["picture_mode"] = int(match.group(1))
+            return parcel(1)
+        if (match := _BOOL_SET.fullmatch(command)) is not None:
+            self.picture[_BOOL_SETTER_KEYS[int(match.group(1))]] = int(match.group(2))
             return parcel(1)
         if (match := _VOLUME_SET.fullmatch(command)) is not None:
             self.volume = int(match.group(1))

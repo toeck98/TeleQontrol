@@ -1,4 +1,4 @@
-"""Binary sensor platform: read-only boolean diagnostics (eARC, VRR, ALLM)."""
+"""Binary sensor platform: read-only diagnostics (eARC). VRR/ALLM are switches."""
 
 from __future__ import annotations
 

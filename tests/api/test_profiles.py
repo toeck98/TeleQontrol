@@ -24,6 +24,7 @@ from custom_components.teleqontrol.api import (
 from custom_components.teleqontrol.api.profiles.mt9653_a14 import (
     EN_APPLY_ALL_PICMODE,
     EN_APPLY_CURRENT,
+    EN_PIC_MODE_FIELD_NORMAL,
     EN_TCL_ACT_EXEC,
     EN_TCL_ACT_EXEC_SAVE,
     EN_TCL_ACT_SAVE,
@@ -39,11 +40,11 @@ UNVERIFIED_TX = {
     "micro_dimming": (99, 98),
     "mix_dimming": (105, 104),
 }
-# Verified live (getter) but still read-only: the setters have not been write-tested.
-VERIFIED_READ_ONLY_TX = {
-    "picture_mode": 27,
-    "vrr_mode": 125,
-    "allm_mode": 127,
+# Verified live, getter *and* setter (write-tested on a C7K): (getter TX, setter TX).
+VERIFIED_WRITABLE_TX = {
+    "picture_mode": (27, 26),
+    "vrr_mode": (125, 124),
+    "allm_mode": (127, 126),
 }
 # Verified live (getter) incl. the setter layout from ITvPqManager.
 VERIFIED_PQ_NUMBERS = {
@@ -65,7 +66,7 @@ VERIFIED_KEYS = {
     "backlight",
     "hdr_mode",
     "earc_status",
-    *VERIFIED_READ_ONLY_TX,
+    *VERIFIED_WRITABLE_TX,
     *VERIFIED_PQ_NUMBERS,
     *VERIFIED_PQ_ENUMS,
 }
@@ -177,25 +178,34 @@ def test_partially_mapped_local_dimming_stays_unverified() -> None:
     assert TCL_MT9653_A14_PROFILE.settings["local_dimming"].verified is False
 
 
-@pytest.mark.parametrize(("key", "getter_tx"), list(VERIFIED_READ_ONLY_TX.items()))
-def test_live_verified_read_only_settings(key: str, getter_tx: int) -> None:
+@pytest.mark.parametrize(("key", "tx"), list(VERIFIED_WRITABLE_TX.items()))
+def test_live_verified_writable_settings(key: str, tx: tuple[int, int]) -> None:
     spec = TCL_MT9653_A14_PROFILE.settings[key]
     assert spec.service == "tcl_tv_display"
-    assert spec.getter_tx == getter_tx
-    assert spec.setter_tx is None, "setters stay blocked until they are write-tested"
+    assert (spec.getter_tx, spec.setter_tx) == tx
     assert spec.verified is True
 
 
+def test_picture_mode_constants() -> None:
+    assert EN_PIC_MODE_FIELD_NORMAL == 2
+
+
 @pytest.mark.parametrize("key", ["vrr_mode", "allm_mode"])
-def test_gaming_flags_are_booleans(key: str) -> None:
+def test_gaming_flags_are_writable_booleans(key: str) -> None:
     spec = TCL_MT9653_A14_PROFILE.settings[key]
     assert spec.kind is SettingKind.BOOL
     assert spec.getter_args == (0,)
+    # ``service call tcl_tv_display 124|126 i32 0 i32 <0|1> i32 2`` (verified live).
+    assert spec.setter_prefix_args == (0,)
+    assert spec.setter_suffix_args == (EN_TCL_ACT_EXEC_SAVE,)
 
 
-def test_picture_mode_enum_map_is_mapped_live_and_read_only() -> None:
+def test_picture_mode_enum_map_and_setter_are_verified_live() -> None:
     spec = TCL_MT9653_A14_PROFILE.settings["picture_mode"]
-    assert (spec.getter_tx, spec.setter_tx) == (27, None)
+    assert (spec.getter_tx, spec.setter_tx) == (27, 26)
+    # ``service call tcl_tv_display 26 i32 0 i32 <mode> i32 2 i32 2`` (verified live).
+    assert spec.setter_prefix_args == (EN_APPLY_CURRENT,)
+    assert spec.setter_suffix_args == (EN_PIC_MODE_FIELD_NORMAL, EN_TCL_ACT_EXEC_SAVE)
     assert spec.kind is SettingKind.ENUM
     # Getter values observed live on a C7K playing HDR10 content.
     assert spec.enum_map == {
@@ -239,7 +249,7 @@ def test_profile_contains_exactly_the_documented_settings() -> None:
     expected = {
         "backlight",
         "hdr_mode",
-        *VERIFIED_READ_ONLY_TX,
+        *VERIFIED_WRITABLE_TX,
         *VERIFIED_PQ_NUMBERS,
         *VERIFIED_PQ_ENUMS,
         *UNVERIFIED_TX,

@@ -23,6 +23,9 @@
       },
       "motion_clarity": {
         "default": "mdi:motion-play-outline"
+      },
+      "picture_mode": {
+        "default": "mdi:television-ambient-light"
       }
     },
     "sensor": {
@@ -31,15 +34,14 @@
       },
       "vrr_refresh_rate": {
         "default": "mdi:sync"
-      },
-      "picture_mode": {
-        "default": "mdi:television-ambient-light"
       }
     },
     "binary_sensor": {
       "earc": {
         "default": "mdi:audio-video"
-      },
+      }
+    },
+    "switch": {
       "vrr": {
         "default": "mdi:sync"
       },

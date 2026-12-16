@@ -18,7 +18,11 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
 from .api import SettingKind, SettingSpec
-from .api.profiles.mt9653_a14 import COLOR_TEMPERATURES, MOTION_CLARITY_MODES
+from .api.profiles.mt9653_a14 import (
+    COLOR_TEMPERATURES,
+    MOTION_CLARITY_MODES,
+    PICTURE_MODES,
+)
 from .const import DOMAIN
 
 if TYPE_CHECKING:
@@ -40,10 +44,17 @@ MAX_KEYCODE = 0xFFFF
 
 NUMBER_PRESET_FIELDS = ("backlight", "brightness", "contrast", "sharpness")
 ENUM_PRESET_FIELDS: dict[str, dict[int, str]] = {
+    "picture_mode": PICTURE_MODES,
     "color_temperature": COLOR_TEMPERATURES,
     "motion_clarity": MOTION_CLARITY_MODES,
 }
-PRESET_FIELDS = (*NUMBER_PRESET_FIELDS, *ENUM_PRESET_FIELDS)
+# The picture mode goes first: switching it loads that mode's stored picture values, which
+# would overwrite any number written before it.
+PRESET_FIELDS = (
+    "picture_mode",
+    *NUMBER_PRESET_FIELDS,
+    *(field for field in ENUM_PRESET_FIELDS if field != "picture_mode"),
+)
 
 
 def _ids(value: Any) -> list[str]:

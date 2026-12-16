@@ -43,6 +43,22 @@ apply_picture_preset:
           step: 1
           unit_of_measurement: "%"
           mode: slider
+    picture_mode:
+      required: false
+      example: movie
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - standard
+            - dynamic
+            - movie
+            - sport
+            - game
+            - pc
+            - intelligent
+            - imax
+            - filmmaker
     brightness:
       required: false
       example: 50

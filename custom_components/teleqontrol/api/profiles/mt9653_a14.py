@@ -30,6 +30,10 @@ EN_TCL_ACT_EXEC = 0
 EN_TCL_ACT_SAVE = 1
 EN_TCL_ACT_EXEC_SAVE = 2  # apply immediately and persist
 
+# EnPicModeField (second-to-last argument of ``setPictureMode``). ``2`` (NORMAL) was
+# verified live on a C7K (19 -> 19, 21 -> 21).
+EN_PIC_MODE_FIELD_NORMAL = 2
+
 _PQ_PREFIX = (EN_APPLY_CURRENT, 0)
 _PQ_SUFFIX = (EN_TCL_ACT_EXEC_SAVE,)
 
@@ -177,9 +181,19 @@ _SETTINGS: tuple[SettingSpec, ...] = (
         max_value=100,
         verified=True,
     ),
-    # Read-only: getter and enum map verified live on a C7K (HDR10 content, 9 IDs). The
-    # setter (TX 26) has not been write-tested yet, so no setter is exposed until it is.
-    _display("picture_mode", 27, None, _ENUM, enum_map=PICTURE_MODES, verified=True),
+    # Getter and enum map verified live on a C7K (HDR10 content, 9 IDs). Setter verified
+    # live: ``service call tcl_tv_display 26 i32 0 i32 <mode> i32 2 i32 2`` (19 -> 19,
+    # 21 -> 21): prefix EN_APPLY_CURRENT, value, suffix (EN_PIC_MODE_FIELD_NORMAL, EXEC_SAVE).
+    _display(
+        "picture_mode",
+        27,
+        26,
+        _ENUM,
+        setter_prefix_args=(EN_APPLY_CURRENT,),
+        setter_suffix_args=(EN_PIC_MODE_FIELD_NORMAL, EN_TCL_ACT_EXEC_SAVE),
+        enum_map=PICTURE_MODES,
+        verified=True,
+    ),
     # Getters verified live: 50, 100, 10.
     _pq_number("brightness", 30, 29),
     _pq_number("contrast", 32, 31),
@@ -196,10 +210,28 @@ _SETTINGS: tuple[SettingSpec, ...] = (
     _display("local_dimming", 97, 96, _ENUM, setter_prefix_args=(0,), setter_suffix_args=(0,)),
     _display("micro_dimming", 99, 98, _ENUM),
     _display("mix_dimming", 105, 104, _ENUM),
-    # Read-only booleans: verified live on a C7K while toggling GameMode (1 and 0). The
-    # setters (TX 124 / 126) are not write-tested yet, hence ``setter_tx=None``.
-    _display("vrr_mode", 125, None, _BOOL, getter_args=(0,), verified=True),
-    _display("allm_mode", 127, None, _BOOL, getter_args=(0,), verified=True),
+    # Booleans: getters verified live while toggling GameMode (1 and 0); setters verified
+    # live as well: ``service call tcl_tv_display 124|126 i32 0 i32 <0|1> i32 2`` (1 -> 0 -> 1).
+    _display(
+        "vrr_mode",
+        125,
+        124,
+        _BOOL,
+        getter_args=(0,),
+        setter_prefix_args=(0,),
+        setter_suffix_args=(EN_TCL_ACT_EXEC_SAVE,),
+        verified=True,
+    ),
+    _display(
+        "allm_mode",
+        127,
+        126,
+        _BOOL,
+        getter_args=(0,),
+        setter_prefix_args=(0,),
+        setter_suffix_args=(EN_TCL_ACT_EXEC_SAVE,),
+        verified=True,
+    ),
     # Read-only: getHdrMode is TX 172 and there is no usable setter (TX 173 was a
     # mis-extraction).
     _display("hdr_mode", 172, None, _ENUM, enum_map=HDR_MODES, verified=True),

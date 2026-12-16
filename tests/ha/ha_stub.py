@@ -718,6 +718,16 @@ class BinarySensorEntity(Entity):
     _attr_is_on: bool | None = None
 
 
+class SwitchEntity(Entity):
+    _attr_is_on: bool | None = None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        raise NotImplementedError
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        raise NotImplementedError
+
+
 class ButtonEntity(Entity):
     async def async_press(self) -> None:
         raise NotImplementedError
@@ -1078,6 +1088,7 @@ def install() -> None:
             BinarySensorEntity=BinarySensorEntity,
             BinarySensorDeviceClass=BinarySensorDeviceClass,
         ),
+        _module("homeassistant.components.switch", SwitchEntity=SwitchEntity),
         _module("homeassistant.components.button", ButtonEntity=ButtonEntity),
     ]
     for module in modules:

@@ -289,6 +289,26 @@ async def test_preset_values_are_written_in_canonical_order(env: Env) -> None:
     assert [w.split()[-3] for w in writes] == ["22", "11", "33"]
 
 
+async def test_preset_with_picture_mode_is_applied_first(env: Env) -> None:
+    await env.call(PRESET, device_id=env.device1, backlight=70, brightness=45, picture_mode="movie")
+    assert env.tv1.picture["picture_mode"] == 19
+    assert env.tv1.picture["brightness"] == 45
+    assert env.tv1.backlight == 70
+    writes = env.writes(env.tv1)
+    # The picture mode loads its stored values, so it must be written before everything else.
+    assert writes[0] == "service call tcl_tv_display 26 i32 0 i32 19 i32 2 i32 2"
+    assert len(writes) == 3
+    assert env.tv2.picture["picture_mode"] == 21
+    assert env.writes(env.tv2) == []
+    c1 = env.entry1.runtime_data.coordinator
+    assert c1.data.settings["picture_mode"] == 19
+
+
+async def test_preset_with_only_a_picture_mode(env: Env) -> None:
+    await env.call(PRESET, picture_mode="sport")
+    assert env.tv1.picture["picture_mode"] == env.tv2.picture["picture_mode"] == 20
+
+
 async def test_empty_preset_is_rejected(env: Env) -> None:
     with pytest.raises(ha_stub.ServiceValidationError) as err:
         await env.call(PRESET, device_id=env.device1)
@@ -299,6 +319,7 @@ async def test_preset_schema_rejects_out_of_range_and_unknown_names(env: Env) ->
     for data in (
         {"brightness": 101},
         {"contrast": -1},
+        {"picture_mode": "vivid"},
         {"color_temperature": "purple"},
         {"motion_clarity": "ludicrous"},
         {"unknown_field": 1},
@@ -339,6 +360,13 @@ async def test_preset_on_a_generic_tv_is_not_supported(hass: Any, fleet: Fleet) 
     with pytest.raises(ha_stub.ServiceValidationError):
         await env.call(PRESET, device_id=[env.device1, env.device2], brightness=10)
     assert env.tv1.picture["brightness"] == 50
+
+    # The same holds for the picture mode (Multi-TV: C7K writes it, generic refuses it).
+    with pytest.raises(ha_stub.ServiceValidationError) as err:
+        await env.call(PRESET, device_id=[env.device1, env.device2], picture_mode="movie")
+    assert err.value.translation_placeholders["setting"] == "picture_mode"
+    assert env.tv1.picture["picture_mode"] == 21
+    assert env.writes(env.tv1) == []
 
 
 async def test_unverified_or_read_only_settings_are_not_supported(

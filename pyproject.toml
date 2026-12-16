@@ -68,6 +68,7 @@ module = [
     "custom_components.teleqontrol.number",
     "custom_components.teleqontrol.select",
     "custom_components.teleqontrol.sensor",
+    "custom_components.teleqontrol.switch",
 ]
 disallow_subclassing_any = false
 
