@@ -27,7 +27,7 @@ jobs:
     name: Publish HACS Release Zip
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, proxmox]
     env:
       TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
     steps:
@@ -47,6 +47,11 @@ jobs:
           ruff format --check .
       - name: Pytest
         run: pytest
+      - name: Ensure packaging tools
+        run: |
+          if ! command -v zip >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq zip
+          fi
       - name: Build zip (integration contents at zip root)
         run: |
           cd custom_components/teleqontrol
